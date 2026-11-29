@@ -39,11 +39,11 @@ export function StatsSummary({ items }: { items: StatItem[] }) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 24, overflow: 'hidden', flexDirection: 'row', marginBottom: 14 },
-  stripe: { width: 12 },
-  grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', paddingVertical: 8, paddingLeft: 16, paddingRight: 10 },
-  cell: { width: '33.33%', paddingVertical: 7, paddingRight: 8 },
-  value: { fontFamily: FontFamily.display, fontSize: 28, lineHeight: 32, letterSpacing: -0.8 },
+  card: { borderRadius: 24, overflow: 'hidden', flexDirection: 'row', marginBottom: 24 },
+  stripe: { width: 5 },
+  grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', paddingVertical: 14, paddingLeft: 18, paddingRight: 10 },
+  cell: { width: '33.33%', paddingVertical: 8, paddingRight: 8, gap: 4 },
+  value: { fontFamily: FontFamily.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.6 },
   unit: { fontSize: 14, letterSpacing: 0 },
-  label: { fontFamily: FontFamily.regular, fontSize: 12 },
+  label: { fontFamily: FontFamily.regular, fontSize: 13 },
 });

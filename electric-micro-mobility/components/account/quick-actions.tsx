@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ScrollView, StyleSheet, Text, Pressable, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { FontFamily } from '@/constants/theme';
+import { MotionPressable } from '@/components/wayfinder/motion';
 
 import { cardShadow } from '@/components/account/account-theme';
 
@@ -35,7 +36,7 @@ export function QuickActionsRow({ actions, colors }: Props) {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scroll}>
         {list.map((a) => (
-          <Pressable
+          <MotionPressable
             key={a.key}
             onPress={a.onPress}
             style={({ pressed }) => [
@@ -55,7 +56,7 @@ export function QuickActionsRow({ actions, colors }: Props) {
             <Text style={[styles.label, { color: colors.text }]} numberOfLines={1}>
               {a.label}
             </Text>
-          </Pressable>
+          </MotionPressable>
         ))}
       </ScrollView>
     </View>
@@ -82,10 +83,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    borderWidth: 1,
     maxWidth: 220,
   },
   iconCircle: {
@@ -96,7 +97,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   label: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: FontFamily.bold,
     letterSpacing: -0.1,
   },

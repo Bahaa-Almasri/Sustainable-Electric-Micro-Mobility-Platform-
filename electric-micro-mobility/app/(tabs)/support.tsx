@@ -1,15 +1,23 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ListScreenSkeleton } from '@/components/screen-skeletons';
-import { Button, Card, EmptyNote, Field, PageHeader, SectionTitle, StatusPill } from '@/components/wayfinder/ui';
-import { LoaderAccent, Type } from '@/constants/theme';
+import { FadeIn, MotionPressable } from '@/components/wayfinder/motion';
+import { Button, Card, EmptyState, Field, PageHeader, SectionTitle, StatusPill } from '@/components/wayfinder/ui';
+import { FontFamily, LoaderAccent, Type } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTabBarSpace, useWayfinder } from '@/hooks/use-wayfinder';
 import { createSupportTicket, fetchSupportTickets } from '@/lib/mobility-api';
 import { toast } from '@/lib/toast';
 import type { TicketRow } from '@/types/entities';
+
+const ISSUE_SHORTCUTS = [
+  { label: 'Vehicle', subject: 'Vehicle issue', icon: 'bicycle-outline' },
+  { label: 'Payment', subject: 'Payment issue', icon: 'card-outline' },
+  { label: 'Station', subject: 'Station issue', icon: 'location-outline' },
+] as const;
 
 function formatDay(iso: string | null): string | null {
   if (!iso) return null;
@@ -107,15 +115,31 @@ export default function SupportScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={LoaderAccent} colors={[LoaderAccent]} />
         }>
         <View style={styles.pageHeader}>
-          <PageHeader title="Support" subtitle="Tell us what went wrong." />
+          <PageHeader title="We’re here to help." subtitle="Get help with a ride, payment, or station." />
         </View>
 
+        <FadeIn>
         <Card style={styles.form}>
-          <SectionTitle title="New ticket" />
-          <Field label="Subject" placeholder="Subject" value={subject} onChangeText={setSubject} style={styles.field} />
+          <SectionTitle title="How can we help?" />
+          <View style={styles.shortcuts}>
+            {ISSUE_SHORTCUTS.map((issue) => {
+              const selected = subject === issue.subject;
+              return (
+                <MotionPressable key={issue.label} accessibilityRole="button"
+                  accessibilityLabel={`Get help with a ${issue.label.toLowerCase()}`}
+                  accessibilityState={{ selected }} disabled={sending} onPress={() => setSubject(issue.subject)}
+                  style={[styles.shortcut, { backgroundColor: selected ? c.accentSoft : c.bg, borderColor: selected ? c.accentText : c.line }]}>
+                  <Ionicons name={issue.icon} size={23} color={selected ? c.accentText : c.text} />
+                  <Text style={[styles.shortcutText, { color: selected ? c.accentText : c.text }]}>{issue.label}</Text>
+                </MotionPressable>
+              );
+            })}
+          </View>
+          <Field label="Subject" placeholder="What do you need help with?" editable={!sending} value={subject} onChangeText={setSubject} style={styles.field} />
           <Field
-            label="Description"
-            placeholder="Describe the issue"
+            label="Tell us a little more"
+            placeholder="What happened? Add a vehicle or station name if you can."
+            editable={!sending}
             value={description}
             onChangeText={setDescription}
             multiline
@@ -123,16 +147,17 @@ export default function SupportScreen() {
             style={styles.field}
           />
           <View style={styles.actions}>
-            <Button label="Cancel" variant="secondary" onPress={clearForm} disabled={sending} height={50} radius={16} style={styles.flex} />
-            <Button label="Submit" onPress={() => void submitTicket()} loading={sending} height={50} radius={16} style={styles.submit} />
+            <Button label="Clear" variant="text" onPress={clearForm} disabled={sending || (!subject && !description)} height={50} radius={16} style={styles.flex} />
+            <Button label="Send message" onPress={() => void submitTicket()} loading={sending} disabled={!subject.trim() || !description.trim()}
+              height={50} radius={16} style={styles.submit} />
           </View>
         </Card>
+        </FadeIn>
 
         <SectionTitle title="Your tickets" style={styles.section} />
         {tickets.length === 0 ? (
-          <View style={styles.pad}>
-            <EmptyNote text="No support tickets yet." />
-          </View>
+          <EmptyState icon="chatbubbles-outline" title="All clear for now"
+            description="When you send a message, you can follow its status here." />
         ) : (
           <Card style={styles.list}>
             {tickets.map((item, i) => {
@@ -169,10 +194,12 @@ export default function SupportScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { paddingHorizontal: 16, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  pageHeader: { marginHorizontal: -16 },
-  pad: { paddingHorizontal: 8 },
+  content: { paddingHorizontal: 20, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  pageHeader: { marginHorizontal: -20 },
   form: { borderRadius: 26, padding: 20 },
+  shortcuts: { flexDirection: 'row', gap: 8, marginTop: 18, marginBottom: 4 },
+  shortcut: { flex: 1, minHeight: 80, borderWidth: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  shortcutText: { fontFamily: FontFamily.semibold, fontSize: 14 },
   field: { marginTop: 14 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 16 },
   submit: { flex: 2 },

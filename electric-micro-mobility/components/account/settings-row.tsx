@@ -107,8 +107,8 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 13,
-    paddingHorizontal: 16,
+    paddingVertical: 18,
+    paddingHorizontal: 18,
     gap: 12,
     minHeight: 48,
   },
@@ -130,12 +130,13 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: FontFamily.semibold,
-    fontSize: 15,
+    fontSize: 16,
     flexShrink: 1,
   },
   subtitle: {
     fontFamily: FontFamily.regular,
-    fontSize: 13,
+    fontSize: 14,
+    lineHeight: 20,
   },
   right: {
     flexDirection: 'row',

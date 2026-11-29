@@ -146,8 +146,8 @@ export default function AccountScreen() {
     if (!times.length) return 'Welcome — start your first ride';
     times.sort();
     const d = new Date(times[0]!);
-    if (Number.isNaN(d.getTime())) return '—';
-    return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+    if (Number.isNaN(d.getTime())) return 'Your riding journey starts here';
+    return `Riding since ${d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`;
   }, [rides]);
 
   const walletLine = walletError ? 'Tap to refresh in Wallet' : `${walletCredits} ride credits`;
@@ -615,9 +615,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     width: '100%',
-    maxWidth: 560,
+    maxWidth: 640,
     alignSelf: 'center',
   },
   recentBlock: {

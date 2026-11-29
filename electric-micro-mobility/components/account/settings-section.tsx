@@ -20,7 +20,7 @@ export function SettingsSection({ title, titleColor, surfaceColor, children, foo
   if (!visible) return null;
   return (
     <View style={styles.wrap}>
-      <Text style={[Type.label, styles.title, titleColor ? { color: titleColor } : null]}>{title}</Text>
+      <Text style={[Type.label, styles.title, { color: titleColor ?? c.muted }]} accessibilityRole="header">{title}</Text>
       <View style={[styles.card, { backgroundColor: surfaceColor, borderColor: c.line }]}>{children}</View>
       {footer ? <View style={styles.footer}>{footer}</View> : null}
     </View>
@@ -29,14 +29,14 @@ export function SettingsSection({ title, titleColor, surfaceColor, children, foo
 
 const styles = StyleSheet.create({
   wrap: {
-    marginBottom: 16,
+    marginBottom: 24,
   },
   title: {
     marginBottom: 8,
     marginLeft: 8,
   },
   card: {
-    borderRadius: 20,
+    borderRadius: 24,
     borderWidth: 1,
     overflow: 'hidden',
   },
