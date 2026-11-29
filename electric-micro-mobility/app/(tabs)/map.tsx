@@ -25,10 +25,6 @@ import { createReservation, fetchVehiclesForStation, startRide, type VehicleWith
 import { toast } from '@/lib/toast';
 import type { StationRow } from '@/types/entities';
 
-const RIDE_MAP_HEIGHT = 168;
-/** How far the parking card rises over the bottom of the ride map. */
-const PARKING_CARD_OVERLAP = 70;
-
 /**
  * OpenStreetMap-derived tiles (Leaflet in a WebView, or an iframe on web). No Google / Apple map SDK.
  * Station markers and location behavior match `useMapScreen`.
@@ -262,7 +258,7 @@ export default function MapScreen() {
         </ThemedView>
       ) : null}
 
-      <View style={rideActive ? [styles.rideMap, { top: rideMapTop }] : styles.map}>
+      <View style={styles.map}>
         <OsmMapView
           ref={mapRef}
           style={styles.map}
@@ -287,20 +283,21 @@ export default function MapScreen() {
               icon={<RefreshIcon color={c.inverseText} />}
             />
           </View>
-          <ActiveRideDetails
-            activeRide={activeRide}
-            ending={ending}
-            stations={parkingStations}
-            userLocation={userLocation}
-            pricingCatalog={pricingCatalog}
-            onEndRide={onEndRide}
-            style={{ marginTop: rideMapTop + RIDE_MAP_HEIGHT }}
-          />
+          <View style={[styles.rideSummary, { bottom: tabBarSpace - 12 }]} pointerEvents="box-none">
+            <ActiveRideDetails
+              activeRide={activeRide}
+              ending={ending}
+              stations={parkingStations}
+              userLocation={userLocation}
+              pricingCatalog={pricingCatalog}
+              onEndRide={onEndRide}
+            />
+          </View>
           {parkingInfoStation ? (
             <ParkingStationCard
               station={parkingInfoStation}
               onClose={() => setParkingInfoStation(null)}
-              style={[styles.parkingCard, { top: rideMapTop + RIDE_MAP_HEIGHT - PARKING_CARD_OVERLAP }]}
+              style={[styles.parkingCard, { top: rideMapTop + 64, maxWidth: 480 }]}
             />
           ) : null}
         </>
@@ -370,14 +367,7 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   map: { ...StyleSheet.absoluteFill },
-  rideMap: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    height: RIDE_MAP_HEIGHT,
-    borderRadius: 26,
-    overflow: 'hidden',
-  },
+  rideSummary: { position: 'absolute', left: 16, right: 16, alignItems: 'center', zIndex: 3 },
   overlay: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
@@ -387,14 +377,14 @@ const styles = StyleSheet.create({
   },
   parkingCard: {
     position: 'absolute',
-    left: 24,
-    right: 24,
+    left: 16,
+    right: 16,
     zIndex: 6,
   },
   rideChrome: {
     position: 'absolute',
-    left: 28,
-    right: 26,
+    left: 16,
+    right: 16,
     zIndex: 5,
     flexDirection: 'row',
     alignItems: 'flex-start',

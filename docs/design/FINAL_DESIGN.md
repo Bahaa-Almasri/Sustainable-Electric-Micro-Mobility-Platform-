@@ -163,6 +163,8 @@ Only one primary button appears per area.
 
 A compact surface header contains the map title, station-name search, labeled Filters control, and Refresh. A bottom rail lists matching stations, availability, and distance with estimated walking time when location is available. Stations are sorted by distance, or alphabetically without location. Search filters both the map and rail locally. Empty results have a reset action. The map camera leaves room for the header and rail.
 
+During a ride, the map fills the screen. A compact card above the tab bar shows the live timer, vehicle, battery, estimated range and cost, and Stop ride. Full route details open from Details. Parking markers remain interactive, and camera framing leaves room for the controls. Stop ride retains its confirmation sheet.
+
 ### Photo tile
 
 The vehicle photos are dark, so they always sit on `photoTile`, in both themes: a large circle on Sign in and Vehicle details, and a rounded tile on Map, Active ride and Reservations. This keeps them readable in dark mode.

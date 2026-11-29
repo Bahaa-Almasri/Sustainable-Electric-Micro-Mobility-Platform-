@@ -121,8 +121,8 @@ export const OSM_LEAFLET_HTML = `<!DOCTYPE html>
           var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
           map.fitBounds([[south, west], [north, east]], {
             animate: !reduceMotion,
-            paddingTopLeft: ride ? [20, 20] : [40, Math.min(200, size.y * 0.28)],
-            paddingBottomRight: ride ? [20, 20] : [40, Math.min(300, size.y * 0.4)],
+            paddingTopLeft: ride ? [32, Math.min(120, size.y * 0.18)] : [40, Math.min(200, size.y * 0.28)],
+            paddingBottomRight: ride ? [32, Math.min(320, size.y * 0.48)] : [40, Math.min(300, size.y * 0.4)],
             maxZoom: 17
           });
         } catch (e) {
@@ -191,17 +191,18 @@ export const OSM_LEAFLET_HTML = `<!DOCTYPE html>
         }).addTo(userLayer);
       }
       function applyPayload(payload) {
-        // Only recenter/zoom when explicitly requested (e.g. refresh). Routine GPS
+        // Reframe for refresh or a ride phase change. Routine GPS
         // updates send userLocation without fitCamera — otherwise watchPositionAsync
         // retriggers fitBounds every few seconds and the map looks like it “refreshes”.
         if (payload.stationMarkerMode === 'parking' || payload.stationMarkerMode === 'browse') {
           payloadStationMarkerMode = payload.stationMarkerMode;
         }
+        var rideModeChanged = payloadRideMode !== (payload.rideMode === true);
         payloadRideMode = payload.rideMode === true;
         payloadSelectedStationId = payload.selectedStationId || null;
         document.body.classList.toggle('dark', payload.isDark === true);
         document.body.classList.toggle('ride', payloadRideMode);
-        if (payload.fitCamera && payload.region) fitRegion(payload.region);
+        if ((payload.fitCamera || rideModeChanged) && payload.region) fitRegion(payload.region);
         if (payload.stations) setStations(payload.stations);
         setUserLocation(payload.userLocation || null);
       }
