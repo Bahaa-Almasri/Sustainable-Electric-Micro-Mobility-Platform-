@@ -1,11 +1,12 @@
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { WalletSkeleton } from '@/components/screen-skeletons';
 import { RouteIcon, TicketIcon } from '@/components/wayfinder/icons';
-import { Button, Card, DashedLine, EmptyNote, PageHeader, SectionTitle, StatusPill } from '@/components/wayfinder/ui';
+import { FadeIn } from '@/components/wayfinder/motion';
+import { Button, Card, DashedLine, Dialog, EmptyNote, PageHeader, SectionTitle, StatusPill } from '@/components/wayfinder/ui';
 import { FontFamily, LoaderAccent, Type } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTabBarSpace, useWayfinder } from '@/hooks/use-wayfinder';
@@ -55,6 +56,8 @@ export default function WalletScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [buyingId, setBuyingId] = useState<string | null>(null);
+  const [pendingPackage, setPendingPackage] = useState<PackageRow | null>(null);
+  const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const screenFocusRef = useRef(false);
 
   const totalRidesRemaining = useMemo(
@@ -109,24 +112,22 @@ export default function WalletScreen() {
   );
 
   function onBuy(pkg: PackageRow) {
-    if (!user) return;
-    Alert.alert('Purchase package', `Buy "${pkg.title ?? 'Package'}" for ${formatMoney(pkg.price, pkg.currency)}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Pay',
-        onPress: async () => {
-          setBuyingId(pkg.package_id);
-          const { error } = await purchaseRidePackage(user.id, pkg);
-          setBuyingId(null);
-          if (error) {
-            toast.error('Purchase failed', { message: error });
-            return;
-          }
-          toast.success('Package added', { message: `${pkg.title ?? 'Package'} is now in your wallet.` });
-          void load({ silent: true });
-        },
-      },
-    ]);
+    setPurchaseError(null);
+    setPendingPackage(pkg);
+  }
+
+  async function confirmPurchase() {
+    if (!user || !pendingPackage || buyingId) return;
+    const pkg = pendingPackage;
+    setPurchaseError(null);
+    setBuyingId(pkg.package_id);
+    try {
+      const { error } = await purchaseRidePackage(user.id, pkg);
+      if (error) { setPurchaseError(error); return; }
+      setPendingPackage(null);
+      toast.success('Package added', { message: `${pkg.title ?? 'Package'} is now in your wallet.` });
+      void load({ silent: true });
+    } finally { setBuyingId(null); }
   }
 
   function onPaymentMethods() {
@@ -140,6 +141,7 @@ export default function WalletScreen() {
   const currentPurchase = purchases[0] ?? null;
 
   return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
     <ScrollView
       style={{ backgroundColor: c.bg }}
       contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
@@ -148,12 +150,15 @@ export default function WalletScreen() {
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={LoaderAccent} colors={[LoaderAccent]} />
       }>
       <View style={styles.pageHeader}>
-        <PageHeader title="Wallet" />
+        <PageHeader title="Wallet" subtitle="Your rides, all in one place." />
       </View>
 
-      <View style={[styles.balance, { backgroundColor: c.accent }]}>
+      <FadeIn style={[styles.balance, { backgroundColor: c.accent }]}>
         <View style={styles.balanceTop}>
+          <View style={styles.sectionRow}>
           <Text style={[Type.label, styles.balanceLabel, { color: c.onAccent }]}>AVAILABLE RIDES</Text>
+          <TicketIcon color={c.onAccent} size={24} />
+          </View>
           <View style={styles.balanceRow}>
             <Text style={[styles.balanceValue, { color: c.onAccent }]}>{totalRidesRemaining}</Text>
             <Text style={[styles.balanceUnit, { color: c.onAccent }]}>rides</Text>
@@ -180,7 +185,11 @@ export default function WalletScreen() {
             </Text>
           </Pressable>
         </View>
-      </View>
+        {totalRidesRemaining > 0 ? (
+          <Button label="Find a ride" variant="inverse" onPress={() => router.push('/(tabs)/map' as Href)}
+            height={48} radius={16} style={styles.findRide} />
+        ) : null}
+      </FadeIn>
 
       <SectionTitle title="Ride packages" style={styles.section} />
       {packages.length === 0 ? (
@@ -188,7 +197,7 @@ export default function WalletScreen() {
           <EmptyNote text="No packages available yet." />
         </View>
       ) : (
-        <View style={styles.packages}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.packages}>
           {packages.map((pkg) => {
             const featured = pkg.package_id === highlightedId;
             return (
@@ -200,15 +209,23 @@ export default function WalletScreen() {
                     ? { backgroundColor: c.inverse, borderColor: c.inverse }
                     : { backgroundColor: c.surface, borderColor: c.line },
                 ]}>
-                <Text
-                  style={[styles.packageName, { color: featured ? c.accent : c.muted }]}
-                  numberOfLines={1}>
+                {featured ? (
+                  <View style={[styles.valueBadge, { backgroundColor: c.accent }]}>
+                    <Text style={[styles.valueBadgeText, { color: c.onAccent }]}>BEST VALUE</Text>
+                  </View>
+                ) : <View style={styles.badgeSpace} />}
+                <Text style={[styles.packageName, { color: featured ? c.inverseText : c.text }]} numberOfLines={2}>
                   {pkg.title ?? 'Package'}
                 </Text>
                 <Text style={[styles.packageCount, { color: featured ? c.inverseText : c.text }]}>
                   {pkg.ride_credits ?? 0}
                 </Text>
                 <Text style={[Type.label, { color: featured ? c.inverseMuted : c.muted }]}>RIDES</Text>
+                {(pkg.ride_credits ?? 0) > 0 && pkg.price != null ? (
+                  <Text style={[Type.secondary, { color: featured ? c.inverseMuted : c.muted, marginTop: 6 }]}>
+                    {formatMoney(pkg.price / pkg.ride_credits!, pkg.currency)} / ride
+                  </Text>
+                ) : null}
                 <DashedLine color={featured ? c.inverseMuted : c.line} style={styles.packageTear} />
                 <Button
                   label={formatMoney(pkg.price, pkg.currency)}
@@ -223,7 +240,7 @@ export default function WalletScreen() {
               </View>
             );
           })}
-        </View>
+        </ScrollView>
       )}
 
       {purchases.length > 0 ? (
@@ -317,18 +334,28 @@ export default function WalletScreen() {
         <Ionicons name="chevron-forward" size={18} color={c.muted} />
       </Pressable>
     </ScrollView>
+    <Dialog visible={!!pendingPackage} title="Add a ride package"
+      message={`Get ${pendingPackage?.ride_credits ?? 0} rides with ${pendingPackage?.title ?? 'this package'} for ${formatMoney(pendingPackage?.price, pendingPackage?.currency)}.`}
+      onRequestClose={() => { if (!buyingId) setPendingPackage(null); }}
+      actions={[
+        { label: 'Cancel', variant: 'secondary', disabled: !!buyingId, onPress: () => setPendingPackage(null) },
+        { label: 'Confirm purchase', loading: !!buyingId, onPress: () => void confirmPurchase() },
+      ]}>
+      {purchaseError ? <Text style={[Type.secondary, { color: c.accentText }]} accessibilityRole="alert" accessibilityLiveRegion="assertive">{purchaseError}</Text> : null}
+    </Dialog>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 16, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  pageHeader: { marginHorizontal: -16 },
+  content: { paddingHorizontal: 20, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  pageHeader: { marginHorizontal: -20 },
   pad: { paddingHorizontal: 8 },
   balance: { borderRadius: 26 },
-  balanceTop: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
+  balanceTop: { paddingHorizontal: 24, paddingTop: 22, paddingBottom: 12 },
   balanceLabel: { fontFamily: FontFamily.bold },
   balanceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 2 },
-  balanceValue: { fontFamily: FontFamily.display, fontSize: 76, lineHeight: 80, letterSpacing: -3 },
+  balanceValue: { fontFamily: FontFamily.display, fontSize: 64, lineHeight: 74, letterSpacing: -2 },
   balanceUnit: { fontFamily: FontFamily.bold, fontSize: 17 },
   tear: { height: 24, justifyContent: 'center' },
   tearLine: { marginHorizontal: 18, opacity: 0.45 },
@@ -338,16 +365,20 @@ const styles = StyleSheet.create({
   balanceBottom: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 20, paddingBottom: 14 },
   balanceMeta: { flex: 1, fontFamily: FontFamily.semibold, fontSize: 14 },
   balanceCard: { fontFamily: FontFamily.bold, fontSize: 14 },
-  section: { marginTop: 22, marginBottom: 12, marginHorizontal: 8 },
+  findRide: { marginHorizontal: 20, marginBottom: 20, marginTop: 4 },
+  section: { marginTop: 28, marginBottom: 14, marginHorizontal: 4 },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  packages: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  package: { flexGrow: 1, flexBasis: '30%', borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 14 },
-  packageName: { fontFamily: FontFamily.bold, fontSize: 14 },
+  packages: { gap: 12, paddingVertical: 2 },
+  package: { width: 166, borderWidth: 1, borderRadius: 22, padding: 16 },
+  packageName: { fontFamily: FontFamily.semibold, fontSize: 16, minHeight: 42 },
+  valueBadge: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, marginBottom: 12 },
+  valueBadgeText: { fontFamily: FontFamily.bold, fontSize: 10, letterSpacing: 0.5 },
+  badgeSpace: { height: 33 },
   packageCount: { fontFamily: FontFamily.display, fontSize: 36, lineHeight: 42, letterSpacing: -1 },
   packageTear: { marginVertical: 12 },
   buy: { paddingHorizontal: 2 },
   list: { paddingHorizontal: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16 },
   rowIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   rowText: { flex: 1, minWidth: 0 },
   capitalize: { textTransform: 'capitalize' },

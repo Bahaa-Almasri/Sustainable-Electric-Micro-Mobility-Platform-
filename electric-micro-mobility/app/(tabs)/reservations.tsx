@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -12,7 +13,8 @@ import {
 } from 'react-native';
 
 import { ListScreenSkeleton } from '@/components/screen-skeletons';
-import { Button, Card, DashedLine, Dialog, EmptyNote, Field, PageHeader, StatusPill, UnderlineTabs } from '@/components/wayfinder/ui';
+import { FadeIn, MotionPressable } from '@/components/wayfinder/motion';
+import { Button, Card, DashedLine, Dialog, EmptyState, Field, PageHeader, StatusPill, UnderlineTabs } from '@/components/wayfinder/ui';
 import { FontFamily, LoaderAccent, Type } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTabBarSpace, useWayfinder } from '@/hooks/use-wayfinder';
@@ -204,6 +206,7 @@ export default function ReservationsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [vehicleIdInput, setVehicleIdInput] = useState('');
+  const [showVehicleId, setShowVehicleId] = useState(false);
   const [reserving, setReserving] = useState(false);
   const [cancellingReservationId, setCancellingReservationId] = useState<string | null>(null);
   const [selectedReservation, setSelectedReservation] = useState<ReservationRow | null>(null);
@@ -358,44 +361,39 @@ export default function ReservationsScreen() {
         ListHeaderComponent={
           <>
             <View style={styles.pageHeader}>
-              <PageHeader title="Reservations" />
+              <PageHeader title="Reservations" subtitle="A little time to get to your next ride." />
             </View>
             <UnderlineTabs options={tabs} value={tab} onChange={setTab} style={styles.tabs} />
           </>
         }
         ListEmptyComponent={
-          <View style={styles.emptyWrap}>
-            <EmptyNote
-              text={
-                tab === 'active'
-                  ? 'No reservations yet. Find a scooter on the map or enter a vehicle ID to reserve.'
-                  : 'No past reservations yet.'
-              }
-            />
-          </View>
+          <FadeIn style={styles.emptyWrap}>
+            <EmptyState icon={tab === 'active' ? 'time-outline' : 'ticket-outline'}
+              title={tab === 'active' ? 'Your next ride is waiting' : 'A fresh start'}
+              description={tab === 'active'
+                ? 'Find a station and reserve a vehicle. We’ll keep your hold and countdown here.'
+                : 'Your previous reservations will appear here after your first hold.'}
+              action={tab === 'active' ? { label: 'Find a vehicle', onPress: () => router.push('/(tabs)/map' as Href) } : undefined} />
+          </FadeIn>
         }
         ListFooterComponent={
           tab === 'active' ? (
-            <View style={styles.reserveRow}>
-              <Field
-                label="Reserve by vehicle ID"
-                placeholder="Vehicle UUID"
-                autoCapitalize="none"
-                autoCorrect={false}
-                value={vehicleIdInput}
-                onChangeText={setVehicleIdInput}
-                onSubmitEditing={() => void submitReservation()}
-                style={styles.flex}
-              />
-              <Button
-                label="Reserve"
-                variant="secondary"
-                onPress={() => void submitReservation()}
-                loading={reserving}
-                height={44}
-                radius={22}
-                style={styles.reserveBtn}
-              />
+            <View style={styles.manualReserve}>
+              <MotionPressable onPress={() => setShowVehicleId((previous) => !previous)}
+                accessibilityRole="button" accessibilityState={{ expanded: showVehicleId }}
+                style={styles.manualToggle}>
+                <Ionicons name="keypad-outline" size={19} color={c.muted} />
+                <Text style={[Type.secondary, styles.flex, { color: c.muted }]}>Have a vehicle ID?</Text>
+                <Ionicons name={showVehicleId ? 'chevron-up' : 'chevron-down'} size={18} color={c.muted} />
+              </MotionPressable>
+              {showVehicleId ? (
+                <FadeIn style={styles.manualFields}>
+                  <Field label="Vehicle ID" placeholder="Enter the vehicle ID" autoCapitalize="none" autoCorrect={false}
+                    value={vehicleIdInput} onChangeText={setVehicleIdInput} onSubmitEditing={() => void submitReservation()} />
+                  <Button label="Reserve vehicle" onPress={() => void submitReservation()} loading={reserving}
+                    disabled={!vehicleIdInput.trim()} height={48} />
+                </FadeIn>
+              ) : null}
             </View>
           ) : undefined
         }
@@ -429,10 +427,10 @@ export default function ReservationsScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  list: { paddingHorizontal: 16, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  pageHeader: { marginHorizontal: -16 },
-  tabs: { marginHorizontal: 8, marginBottom: 4 },
-  emptyWrap: { paddingHorizontal: 8 },
+  list: { paddingHorizontal: 20, gap: 16, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  pageHeader: { marginHorizontal: -20 },
+  tabs: { marginBottom: 8 },
+  emptyWrap: { paddingTop: 4 },
   ticket: { borderRadius: 26 },
   ticketTop: { padding: 18, paddingBottom: 14 },
   ticketHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
@@ -450,18 +448,19 @@ const styles = StyleSheet.create({
   ticketBottom: { paddingHorizontal: 18, paddingBottom: 6, paddingTop: 2 },
   countdown: {
     fontFamily: FontFamily.display,
-    fontSize: 60,
-    lineHeight: 66,
-    letterSpacing: -2.5,
+    fontSize: 52,
+    lineHeight: 60,
+    letterSpacing: -2,
     fontVariant: ['tabular-nums'],
   },
   segments: { flexDirection: 'row', gap: 4, marginTop: 8 },
-  segment: { flex: 1, height: 14, borderRadius: 3 },
+  segment: { flex: 1, height: 6, borderRadius: 3 },
   segmentLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
   ticketActions: { flexDirection: 'row', gap: 8, marginTop: 14 },
   pastCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   pastText: { flex: 1, minWidth: 0 },
   pastBtn: { paddingHorizontal: 16 },
-  reserveRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: 12, paddingHorizontal: 8 },
-  reserveBtn: { paddingHorizontal: 18 },
+  manualReserve: { marginTop: 8 },
+  manualToggle: { flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: 10, paddingHorizontal: 8 },
+  manualFields: { gap: 12, paddingTop: 8 },
 });
