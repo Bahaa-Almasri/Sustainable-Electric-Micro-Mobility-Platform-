@@ -38,7 +38,7 @@ export default function SignUpScreen() {
 
   useEffect(() => {
     if (!loading && user && configured) {
-      router.replace('/(tabs)/wallet' as Href);
+      router.replace('/(tabs)/map' as Href);
     }
   }, [user, loading, configured]);
 
@@ -84,7 +84,7 @@ export default function SignUpScreen() {
         setFormError(error.message);
         return;
       }
-      router.replace('/(tabs)/wallet' as Href);
+      router.replace('/(tabs)/map' as Href);
     } finally {
       setBusy(false);
     }

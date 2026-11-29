@@ -21,7 +21,7 @@ export default function Index() {
   }
 
   if (user) {
-    return <Redirect href={'/(tabs)/wallet' as Href} />;
+    return <Redirect href={'/(tabs)/map' as Href} />;
   }
 
   return <Redirect href={'/sign-in' as Href} />;

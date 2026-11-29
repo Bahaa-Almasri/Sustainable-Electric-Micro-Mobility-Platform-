@@ -1,6 +1,7 @@
 import { Redirect, Tabs, type Href } from 'expo-router';
 import React, { useCallback } from 'react';
 import { ActivityIndicator, StyleSheet, type ColorValue } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { PillTabBar, type BottomTabBarProps } from '@/components/pill-tab-bar';
 import { ThemedView } from '@/components/themed-view';
@@ -9,7 +10,7 @@ import { LoaderAccent } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 
 /** Expo Router 58 sets the starting tab here instead of on `<Tabs>`. */
-export const unstable_settings = { anchor: 'wallet' };
+export const unstable_settings = { anchor: 'map' };
 
 type TabIconProps = { color: ColorValue; size: number };
 
@@ -29,10 +30,12 @@ function AccountTabIcon({ color, size }: TabIconProps) {
   return <PersonIcon color={color} size={size} />;
 }
 
-const screenOptions = { headerShown: false };
+const screenOptions = { headerShown: false, animation: 'fade' } as const;
+const reducedMotionScreenOptions = { headerShown: false, animation: 'none' } as const;
 
 export default function TabLayout() {
   const { user, loading, configured } = useAuth();
+  const reducedMotion = useReducedMotion();
 
   // React Navigation expects `tabBar` to be a plain function — `React.memo(PillTabBar)` is not typeof "function".
   const renderTabBar = useCallback((props: BottomTabBarProps) => <PillTabBar {...props} />, []);
@@ -50,7 +53,7 @@ export default function TabLayout() {
   }
 
   return (
-    <Tabs screenOptions={screenOptions} tabBar={renderTabBar}>
+    <Tabs screenOptions={reducedMotion ? reducedMotionScreenOptions : screenOptions} tabBar={renderTabBar} backBehavior="initialRoute">
       <Tabs.Screen
         name="map"
         options={{
@@ -62,6 +65,8 @@ export default function TabLayout() {
         name="reservations"
         options={{
           title: 'Reservations',
+          tabBarLabel: 'Reserve',
+          tabBarAccessibilityLabel: 'Reservations',
           tabBarIcon: ReservationsTabIcon,
         }}
       />
