@@ -92,17 +92,17 @@ export const StationVehicleCard = memo(function StationVehicleCard({
             <View style={[styles.batteryTrack, { backgroundColor: c.line }]}>
               <View style={[styles.batteryFill, { width: `${batteryPct ?? 0}%`, backgroundColor: batteryColor }]} />
             </View>
-            <Text style={[Type.secondary, styles.batteryText, { color: c.muted }]} numberOfLines={1}>
+            <Text style={[Type.secondary, styles.batteryText, { color: c.muted }]} numberOfLines={2}>
               {batteryPct == null ? '—' : `${batteryPct}%`} · {rangeKm == null ? '—' : `${rangeKm} km`}
             </Text>
           </View>
           {rate ? (
-            <Text style={[styles.priceSub, { color: c.muted }]} numberOfLines={1}>
+            <Text style={[styles.priceSub, { color: c.muted }]}>
               <Text style={[styles.priceValue, { color: c.text }]}>${rate.price_per_minute.toFixed(2)}</Text>
               /min · ${rate.initial_fee.toFixed(2)} start
             </Text>
           ) : (
-            <Text style={[styles.priceSub, { color: c.muted }]} numberOfLines={1}>
+            <Text style={[styles.priceSub, { color: c.muted }]}>
               <Text style={[styles.priceValue, { color: c.text }]}>${commerce.pricePerHour}</Text>/hr
             </Text>
           )}
@@ -141,10 +141,10 @@ export const StationVehicleCard = memo(function StationVehicleCard({
 });
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 22, borderWidth: 1, padding: 14, gap: 4 },
+  card: { borderRadius: 24, borderWidth: 1, padding: 18, gap: 6 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
-  tile: { width: 64, height: 58, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  image: { width: 56, height: 50 },
+  tile: { width: 76, height: 76, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  image: { width: 70, height: 66 },
   info: { flex: 1, minWidth: 0, gap: 3 },
   name: { fontSize: 16 },
   batteryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -152,8 +152,8 @@ const styles = StyleSheet.create({
   batteryTrack: { width: 44, height: 4, borderRadius: 2, overflow: 'hidden' },
   batteryFill: { height: 4, borderRadius: 2 },
   priceValue: { fontFamily: FontFamily.display, fontSize: 17 },
-  priceSub: { fontFamily: FontFamily.regular, fontSize: 12 },
-  meta: { fontFamily: FontFamily.regular, fontSize: 12, lineHeight: 16 },
+  priceSub: { fontFamily: FontFamily.regular, fontSize: 13, lineHeight: 20 },
+  meta: { fontFamily: FontFamily.regular, fontSize: 13, lineHeight: 19 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 8 },
   reserve: { flex: 1 },
   scan: { flex: 1.4 },

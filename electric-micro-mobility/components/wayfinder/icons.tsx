@@ -5,6 +5,19 @@ type IconProps = { color: ColorValue; size?: number };
 
 const stroke = { strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' } as const;
 
+/** A covered bike dock: the same silhouette is used by the Leaflet station pins. */
+export function StationIcon({ color, size = 24 }: IconProps) {
+  const c = String(color);
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M2 8l10-5 10 5M4 8v13M20 8v13M2 21h20" stroke={c} {...stroke} strokeWidth={1.7} />
+      <Circle cx={8} cy={16} r={2.2} stroke={c} {...stroke} strokeWidth={1.5} />
+      <Circle cx={16} cy={16} r={2.2} stroke={c} {...stroke} strokeWidth={1.5} />
+      <Path d="M8 16l3-6 5 6H8l2-4M10 10h3M15 10h2" stroke={c} {...stroke} strokeWidth={1.5} />
+    </Svg>
+  );
+}
+
 export function RouteIcon({ color, size = 22 }: IconProps) {
   const c = String(color);
   return (

@@ -8,6 +8,7 @@ import { ToastHost } from '@/components/toast-host';
 import { StationVehiclesSkeleton } from '@/components/screen-skeletons';
 import { VehicleFiltersPanel } from '@/components/vehicle-filters-panel';
 import { IconButton } from '@/components/wayfinder/ui';
+import { StationIcon } from '@/components/wayfinder/icons';
 import { FontFamily, Type } from '@/constants/theme';
 import { useVehicleFilters } from '@/hooks/use-vehicle-filters';
 import { useWayfinder } from '@/hooks/use-wayfinder';
@@ -86,7 +87,7 @@ export const StationDetailsPanel = memo(function StationDetailsPanel({
   const walkMinutes = distanceMeters == null ? null : Math.max(1, Math.round(distanceMeters / WALK_METERS_PER_MINUTE));
 
   const carouselGap = 12;
-  const railViewport = Math.min(Math.max(280, screenWidth - 48), 520);
+  const railViewport = Math.min(Math.max(240, screenWidth - 48), 520);
   const cardWidth = filteredVehicles.length > 1 ? Math.round(railViewport * 0.88) : railViewport;
   const snapInterval = cardWidth + carouselGap;
 
@@ -95,10 +96,11 @@ export const StationDetailsPanel = memo(function StationDetailsPanel({
       <View style={[styles.backdrop, { backgroundColor: c.backdrop }]}>
         {/* Tap-outside-to-close sits behind the sheet: wrapping the sheet in a Pressable steals swipes from the vehicle rail on iOS. */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close station details" />
-        <View style={[styles.sheet, { backgroundColor: c.bg, paddingBottom: bottom + 20 }]}>
+        <View style={[styles.sheet, { backgroundColor: c.bg, paddingBottom: bottom + 20 }]} accessibilityViewIsModal>
           <View style={[styles.grabber, { backgroundColor: c.line }]} />
-
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
           <View style={styles.headerRow}>
+            <View style={[styles.stationIcon, { backgroundColor: c.accentSoft }]}><StationIcon color={c.accentText} size={28} /></View>
             <View style={styles.headerText}>
               <Text style={[Type.label, { color: c.accentText }]}>
                 STATION{distanceMeters == null ? '' : ` · ${formatStationDistance(distanceMeters)}`}
@@ -119,7 +121,7 @@ export const StationDetailsPanel = memo(function StationDetailsPanel({
           <View style={[styles.stats, { borderColor: c.line }]}>
             <View style={styles.stat}>
               <Text style={[styles.statValue, { color: c.text }]}>{availableCount}</Text>
-              <Text style={[styles.statLabel, { color: c.muted }]}>vehicles</Text>
+              <Text style={[styles.statLabel, { color: c.muted }]}>available</Text>
             </View>
             <View style={[styles.stat, styles.statDivided, { borderLeftColor: c.line }]}>
               <Text style={[styles.statValue, { color: c.text }]}>{parkingSpots ?? capacity ?? '—'}</Text>
@@ -130,6 +132,8 @@ export const StationDetailsPanel = memo(function StationDetailsPanel({
               <Text style={[styles.statLabel, { color: c.muted }]}>min walk</Text>
             </View>
           </View>
+
+          <Text style={[Type.secondary, { color: c.muted }]}>Choose a vehicle to reserve it or scan to start riding.</Text>
 
           <VehicleFiltersPanel
             vehicleType={vehicleType}
@@ -181,6 +185,7 @@ export const StationDetailsPanel = memo(function StationDetailsPanel({
               ))}
             </ScrollView>
           )}
+          </ScrollView>
         </View>
         <ToastHost />
       </View>
@@ -196,13 +201,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 10,
     maxHeight: '88%',
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
     gap: 12,
   },
+  sheetContent: { gap: 16, paddingBottom: 4 },
+  stationIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   grabber: { width: 40, height: 5, borderRadius: 3, alignSelf: 'center' },
   headerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
   headerText: { flex: 1, minWidth: 0, gap: 2 },
   stats: { flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1 },
-  stat: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 5, paddingVertical: 8 },
+  stat: { flex: 1, alignItems: 'flex-start', gap: 2, paddingVertical: 12 },
   statDivided: { borderLeftWidth: 1, paddingLeft: 12 },
   statValue: { fontFamily: FontFamily.display, fontSize: 22 },
   statLabel: { fontFamily: FontFamily.regular, fontSize: 13 },

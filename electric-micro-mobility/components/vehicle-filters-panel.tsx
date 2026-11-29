@@ -73,8 +73,8 @@ export const VehicleFiltersPanel = memo(function VehicleFiltersPanel({
 const styles = StyleSheet.create({
   wrap: { gap: 10 },
   chips: { gap: 8 },
-  chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1.5, justifyContent: 'center' },
+  chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, justifyContent: 'center' },
   chipText: { fontFamily: FontFamily.semibold, fontSize: 13 },
-  reset: { alignSelf: 'flex-start' },
+  reset: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   resetText: { fontFamily: FontFamily.bold },
 });

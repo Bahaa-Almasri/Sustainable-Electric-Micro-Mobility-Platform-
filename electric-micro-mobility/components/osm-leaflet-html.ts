@@ -11,8 +11,13 @@ export const OSM_LEAFLET_HTML = `<!DOCTYPE html>
   <style>
     html, body { margin:0; padding:0; height:100%; width:100%; overflow:hidden; }
     #map { position:absolute; top:0; left:0; right:0; bottom:0; }
-    .leaflet-control-attribution { font-size:10px; max-width:50%; white-space:normal; }
-    .leaflet-top.leaflet-left { top: 112px; }
+    .leaflet-control-attribution { font-size:10px; max-width:100%; white-space:normal; border-radius:8px; padding:3px 6px; }
+    .leaflet-top.leaflet-left { top: 200px; left: 10px; }
+    .leaflet-top.leaflet-right { top: 188px; }
+    body.ride .leaflet-top.leaflet-right { top: 0; }
+    .leaflet-control-zoom { border:0 !important; border-radius:12px; overflow:hidden; box-shadow:0 3px 18px #12121218 !important; }
+    .leaflet-control-zoom a { background:var(--surface); color:var(--text); }
+    .leaflet-marker-icon:focus-visible { outline:3px solid var(--accent); outline-offset:6px; border-radius:16px; }
     body.ride .leaflet-control-zoom { display: none; }
     body { --surface:#FAF9F6; --text:#121212; --muted:#5E5B55; --accent:#FF4B41; --on-accent:#121212; --halo:rgba(255,75,65,0.22); background:#E7E4DD; }
     body.dark { --surface:#1C1B19; --text:#F1EFEA; --muted:#A39F97; --accent:#FF5A4F; --halo:rgba(255,90,79,0.25); background:#181816; }
@@ -20,11 +25,11 @@ export const OSM_LEAFLET_HTML = `<!DOCTYPE html>
     body.dark .leaflet-container { background:#181816; }
     .station-pin {
       box-sizing: border-box;
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
+      width: 48px;
+      height: 48px;
+      border-radius: 16px;
       background: var(--surface);
-      border: 2.5px solid var(--text);
+      border: 2px solid var(--text);
       color: var(--text);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       font-size: 14px;
@@ -34,34 +39,41 @@ export const OSM_LEAFLET_HTML = `<!DOCTYPE html>
       justify-content: center;
       user-select: none;
       position: relative;
+      box-shadow: 0 4px 12px #12121224;
+      transition: background-color 180ms ease, box-shadow 180ms ease;
     }
+    .station-pin::after { content:''; position:absolute; width:10px; height:10px; bottom:-7px; left:16px; transform:rotate(45deg); background:var(--surface); border-right:2px solid var(--text); border-bottom:2px solid var(--text); }
+    .station-pin svg { width:29px; height:29px; }
     .station-pin.empty { border-style: dashed; border-color: var(--muted); color: var(--muted); }
+    .station-pin.empty::after { border-color:var(--muted); }
     .station-pin.selected {
-      width: 48px;
-      height: 48px;
-      margin: -7px 0 0 -7px;
       background: var(--accent);
-      border: 0;
+      border-color:var(--on-accent);
       color: var(--on-accent);
-      font-size: 20px;
-      box-shadow: 0 0 0 8px var(--halo);
+      box-shadow: 0 0 0 6px var(--halo), 0 6px 16px #12121224;
     }
+    .station-pin.selected::after { background:var(--accent); border-color:var(--on-accent); }
     .station-pin.parking { background: var(--text); color: var(--surface); }
+    .station-pin.parking::after { background:var(--text); }
+    .station-pin.parking .parking-letter { font-size:26px; }
     .station-pin-badge {
       position: absolute;
-      top: -7px;
-      right: -9px;
-      min-width: 18px;
-      height: 18px;
-      padding: 0 4px;
+      top: -9px;
+      right: -10px;
+      min-width: 24px;
+      height: 24px;
+      padding: 0 5px;
       box-sizing: border-box;
-      border-radius: 9px;
+      border-radius: 12px;
+      border:2px solid var(--surface);
       background: var(--accent);
       color: var(--on-accent);
-      font-size: 11px;
-      line-height: 18px;
+      font-size: 12px;
+      line-height: 20px;
       text-align: center;
     }
+    .station-pin.empty .station-pin-badge { background:var(--surface); color:var(--muted); border-color:var(--muted); }
+    @media (prefers-reduced-motion: reduce) { .station-pin { transition:none; } }
   </style>
 </head>
 <body>
@@ -72,6 +84,7 @@ export const OSM_LEAFLET_HTML = `<!DOCTYPE html>
       var DEFAULT_CENTER = [40.7128, -74.006];
       var DEFAULT_ZOOM = 13;
       var map = L.map('map', { zoomControl: true }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+      map.attributionControl.setPosition('topright');
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19
@@ -103,7 +116,15 @@ export const OSM_LEAFLET_HTML = `<!DOCTYPE html>
         var south = lat - latd / 2, north = lat + latd / 2;
         var west = lng - lngd / 2, east = lng + lngd / 2;
         try {
-          map.fitBounds([[south, west], [north, east]], { animate: true, padding: [16, 16], maxZoom: 17 });
+          var size = map.getSize();
+          var ride = !!payloadRideMode;
+          var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          map.fitBounds([[south, west], [north, east]], {
+            animate: !reduceMotion,
+            paddingTopLeft: ride ? [20, 20] : [40, Math.min(200, size.y * 0.28)],
+            paddingBottomRight: ride ? [20, 20] : [40, Math.min(300, size.y * 0.4)],
+            maxZoom: 17
+          });
         } catch (e) {
           map.setView(DEFAULT_CENTER, DEFAULT_ZOOM);
         }
@@ -118,20 +139,21 @@ export const OSM_LEAFLET_HTML = `<!DOCTYPE html>
         var badge = '';
         if (isParking) {
           classes += ' parking';
-          label = 'P';
+          label = '<span class="parking-letter">P</span>';
           var spots = station.available_parking_spots;
           if (typeof spots === 'number' && spots > 0) badge = '<div class="station-pin-badge">' + spots + '</div>';
         } else {
           var available = typeof station.available_vehicles === 'number' ? station.available_vehicles : 0;
-          label = String(available);
+          label = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8l10-5 10 5M4 8v13M20 8v13M2 21h20" stroke-width="1.7"/><circle cx="8" cy="16" r="2.2" stroke-width="1.5"/><circle cx="16" cy="16" r="2.2" stroke-width="1.5"/><path d="M8 16l3-6 5 6H8l2-4M10 10h3M15 10h2" stroke-width="1.5"/></svg>';
+          badge = '<div class="station-pin-badge">' + available + '</div>';
           if (available === 0) classes += ' empty';
           if (station.station_id === payloadSelectedStationId) classes += ' selected';
         }
         return L.divIcon({
           className: '',
           html: '<div class="' + classes + '">' + label + badge + '</div>',
-          iconSize: [34, 34],
-          iconAnchor: [17, 17]
+          iconSize: [48, 56],
+          iconAnchor: [24, 56]
         });
       }
       function setStations(stations) {
@@ -139,11 +161,19 @@ export const OSM_LEAFLET_HTML = `<!DOCTYPE html>
         if (!stations || !stations.length) return;
         stations.forEach(function (s) {
           if (s.lat == null || s.lng == null) return;
-          var m = L.marker([s.lat, s.lng], { icon: stationIcon(s) });
+          var parking = payloadStationMarkerMode === 'parking';
+          var count = parking ? s.available_parking_spots : s.available_vehicles;
+          var description = (s.name || 'Station') + ', ' + (count || 0) + (parking ? ' free parking spots' : ' vehicles available');
+          var m = L.marker([s.lat, s.lng], {
+            icon: stationIcon(s), title: description, alt: description, keyboard: true,
+            zIndexOffset: s.station_id === payloadSelectedStationId ? 500 : 0
+          });
           m.on('click', function () {
             if (s.station_id) sendStationToHost(s.station_id);
           });
           m.addTo(stationsLayer);
+          var element = m.getElement();
+          if (element) { element.setAttribute('role', 'button'); element.setAttribute('aria-label', description); }
         });
       }
       function setUserLocation(userLocation) {
@@ -164,7 +194,6 @@ export const OSM_LEAFLET_HTML = `<!DOCTYPE html>
         // Only recenter/zoom when explicitly requested (e.g. refresh). Routine GPS
         // updates send userLocation without fitCamera — otherwise watchPositionAsync
         // retriggers fitBounds every few seconds and the map looks like it “refreshes”.
-        if (payload.fitCamera && payload.region) fitRegion(payload.region);
         if (payload.stationMarkerMode === 'parking' || payload.stationMarkerMode === 'browse') {
           payloadStationMarkerMode = payload.stationMarkerMode;
         }
@@ -172,6 +201,7 @@ export const OSM_LEAFLET_HTML = `<!DOCTYPE html>
         payloadSelectedStationId = payload.selectedStationId || null;
         document.body.classList.toggle('dark', payload.isDark === true);
         document.body.classList.toggle('ride', payloadRideMode);
+        if (payload.fitCamera && payload.region) fitRegion(payload.region);
         if (payload.stations) setStations(payload.stations);
         setUserLocation(payload.userLocation || null);
       }
@@ -230,6 +260,7 @@ export function serializeMapPayload(
     .filter((s) => s.lat != null && s.lng != null)
     .map((s) => ({
       station_id: s.station_id,
+      name: s.name,
       lat: s.lat,
       lng: s.lng,
       available_vehicles: s.available_vehicles,

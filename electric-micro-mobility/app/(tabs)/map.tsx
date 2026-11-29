@@ -1,9 +1,10 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActiveRideDetails, ActiveRideStatusChip } from '@/components/active-ride-bottom-card';
+import { MapExploreHeader, StationDiscovery } from '@/components/map-discovery';
 import { OsmMapView } from '@/components/osm-map-view';
 import { ParkingStationCard } from '@/components/parking-station-card';
 import { MapStationsFilterSheet } from '@/components/map-stations-filter-sheet';
@@ -13,12 +14,13 @@ import { ScanToRideModal } from '@/components/scan-to-ride-modal';
 import { StationDetailsPanel } from '@/components/station-details-panel';
 import { SlowConnectionHint } from '@/components/ui/skeleton';
 import { ThemedView } from '@/components/themed-view';
-import { FiltersIcon, RefreshIcon } from '@/components/wayfinder/icons';
+import { RefreshIcon } from '@/components/wayfinder/icons';
 import { Dialog, IconButton } from '@/components/wayfinder/ui';
-import { FontFamily, LoaderAccent } from '@/constants/theme';
+import { LoaderAccent } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useMapScreen } from '@/hooks/use-map-screen';
-import { useWayfinder } from '@/hooks/use-wayfinder';
+import { useTabBarSpace, useWayfinder } from '@/hooks/use-wayfinder';
+import { distanceMetersBetween } from '@/lib/geo-distance';
 import { createReservation, fetchVehiclesForStation, startRide, type VehicleWithState } from '@/lib/mobility-api';
 import { toast } from '@/lib/toast';
 import type { StationRow } from '@/types/entities';
@@ -34,6 +36,8 @@ const PARKING_CARD_OVERLAP = 70;
 export default function MapScreen() {
   const { c, isDark } = useWayfinder();
   const insets = useSafeAreaInsets();
+  const tabBarSpace = useTabBarSpace();
+  const { width } = useWindowDimensions();
   const { user } = useAuth();
   const {
     region,
@@ -61,16 +65,37 @@ export default function MapScreen() {
   const [scanVisible, setScanVisible] = useState(false);
   const [mapFiltersVisible, setMapFiltersVisible] = useState(false);
   const [showEmptyStations, setShowEmptyStations] = useState(false);
+  const [stationQuery, setStationQuery] = useState('');
+  const stationRequestRef = useRef(0);
   const [reserveSuccessVisible, setReserveSuccessVisible] = useState(false);
   const [reserveSuccessMessage, setReserveSuccessMessage] = useState('Your vehicle has been reserved successfully.');
   /** Station tapped during a ride: its free parking shows in a card over the map. */
   const [parkingInfoStation, setParkingInfoStation] = useState<StationRow | null>(null);
 
   const rideActive = !!activeRide;
+  const [previousRideActive, setPreviousRideActive] = useState(rideActive);
+
+  // Reset browse-only UI as the ride phase changes, before painting either phase.
+  if (previousRideActive !== rideActive) {
+    setPreviousRideActive(rideActive);
+    setParkingInfoStation(null);
+    setSelectedStation(null);
+    setMapFiltersVisible(false);
+    setScanVisible(false);
+    setScanVehicleId(null);
+    setStationVehicles([]);
+    setStationError(null);
+  }
 
   const browseStationList = useMemo(
-    () => stations.filter((s) => showEmptyStations || (s.available_vehicles ?? 0) > 0),
-    [showEmptyStations, stations]
+    () => stations.filter((s) =>
+      (showEmptyStations || (s.available_vehicles ?? 0) > 0) &&
+      s.name.toLocaleLowerCase().includes(stationQuery.trim().toLocaleLowerCase())
+    ).sort((a, b) => userLocation
+      ? distanceMetersBetween(userLocation, { latitude: a.lat, longitude: a.lng }) -
+        distanceMetersBetween(userLocation, { latitude: b.lat, longitude: b.lng })
+      : a.name.localeCompare(b.name)),
+    [showEmptyStations, stationQuery, stations, userLocation]
   );
 
   const mapStations = rideActive ? parkingStations : browseStationList;
@@ -80,31 +105,23 @@ export default function MapScreen() {
     const { region: next, stations: rawNext } = await refresh();
     const fitStations = rideActive
       ? rawNext
-      : rawNext.filter((s) => showEmptyStations || (s.available_vehicles ?? 0) > 0);
+      : rawNext.filter((s) => (showEmptyStations || (s.available_vehicles ?? 0) > 0) &&
+        s.name.toLocaleLowerCase().includes(stationQuery.trim().toLocaleLowerCase()));
     mapRef.current?.animateToRegion(next, fitStations, userLocation);
-  }, [refresh, rideActive, showEmptyStations, userLocation]);
-
-  useEffect(() => {
-    if (!rideActive) {
-      setParkingInfoStation(null);
-      return;
-    }
-    setSelectedStation(null);
-    setMapFiltersVisible(false);
-    setScanVisible(false);
-    setScanVehicleId(null);
-    setStationVehicles([]);
-    setStationError(null);
-  }, [rideActive]);
+  }, [refresh, rideActive, showEmptyStations, stationQuery, userLocation]);
+  const refreshAndAnimateRef = useRef(refreshAndAnimate);
+  useEffect(() => { refreshAndAnimateRef.current = refreshAndAnimate; }, [refreshAndAnimate]);
 
   useEffect(() => {
     console.log('[Map] reserve success modal visibility changed', { visible: reserveSuccessVisible });
   }, [reserveSuccessVisible]);
 
   const loadStationVehicles = useCallback(async (station: StationRow) => {
+    const requestId = ++stationRequestRef.current;
     setStationLoading(true);
     setStationError(null);
     const { data, error } = await fetchVehiclesForStation(station.station_id);
+    if (requestId !== stationRequestRef.current) return;
     const filtered = (data ?? []).filter((v) => (v.vehicles?.status ?? '').toLowerCase() === 'available');
     setStationVehicles(filtered);
     if (error) {
@@ -125,11 +142,11 @@ export default function MapScreen() {
     useCallback(() => {
       if (!mapHasBeenFocusedRef.current) {
         mapHasBeenFocusedRef.current = true;
-        void refreshAndAnimate();
+        void refreshAndAnimateRef.current();
         return;
       }
       void refresh({ silent: true });
-    }, [refresh, refreshAndAnimate])
+    }, [refresh])
   );
 
   const onStationPress = useCallback(
@@ -141,7 +158,12 @@ export default function MapScreen() {
       }
       const station = browseStationList.find((x) => x.station_id === stationId);
       if (!station) return;
+      Keyboard.dismiss();
       setSelectedStation(station);
+      setStationVehicles([]);
+      mapRef.current?.animateToRegion({
+        latitude: station.lat, longitude: station.lng, latitudeDelta: 0.008, longitudeDelta: 0.008,
+      });
       void loadStationVehicles(station);
     },
     [browseStationList, loadStationVehicles, parkingStations, rideActive]
@@ -250,7 +272,7 @@ export default function MapScreen() {
           onStationPress={onStationPress}
           stationMarkerMode={rideActive ? 'parking' : 'browse'}
           isDark={isDark}
-          selectedStationId={selectedStation?.station_id ?? null}
+          selectedStationId={selectedStation?.station_id ?? parkingInfoStation?.station_id ?? null}
         />
       </View>
 
@@ -284,24 +306,18 @@ export default function MapScreen() {
         </>
       ) : (
         <>
-          <View style={[styles.topControls, { top: insets.top + 12 }]} pointerEvents="box-none">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={hasMapFilters ? 'Map filters, active' : 'Map filters'}
-              style={({ pressed }) => [styles.filtersBtn, { backgroundColor: c.inverse, opacity: pressed ? 0.88 : 1 }]}
-              onPress={() => setMapFiltersVisible(true)}>
-              <FiltersIcon color={c.inverseText} />
-              <Text style={[styles.filtersBtnText, { color: c.inverseText }]}>Filters</Text>
-              {hasMapFilters ? <View style={[styles.filterDot, { backgroundColor: c.accent }]} /> : null}
-            </Pressable>
-            <IconButton
-              label="Refresh map"
-              variant="inverse"
-              size={48}
-              onPress={() => void refreshAndAnimate()}
-              icon={<RefreshIcon color={c.inverseText} />}
-            />
+          <View style={[styles.topControls, { top: insets.top + 12, maxWidth: width >= 768 ? 430 : undefined }]} pointerEvents="box-none">
+            <MapExploreHeader query={stationQuery} onQueryChange={setStationQuery} hasFilters={hasMapFilters}
+              onFilters={() => { Keyboard.dismiss(); setMapFiltersVisible(true); }}
+              onRefresh={() => void refreshAndAnimate()} />
           </View>
+          {!loading ? (
+            <View style={[styles.discovery, { bottom: tabBarSpace - 12, maxWidth: width >= 768 ? 560 : undefined }]} pointerEvents="box-none">
+              <StationDiscovery stations={browseStationList} userLocation={userLocation} query={stationQuery}
+                showEmptyStations={showEmptyStations} onStationPress={onStationPress}
+                onClearFilters={() => { setStationQuery(''); setShowEmptyStations(false); }} />
+            </View>
+          ) : null}
           <StationDetailsPanel
             visible={!!selectedStation}
             station={selectedStation}
@@ -389,25 +405,6 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     zIndex: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
-  filtersBtn: {
-    height: 48,
-    borderRadius: 24,
-    paddingHorizontal: 18,
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 8,
-  },
-  filtersBtnText: {
-    fontFamily: FontFamily.bold,
-    fontSize: 15,
-  },
-  filterDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
+  discovery: { position: 'absolute', left: 16, right: 16, zIndex: 3 },
 });
