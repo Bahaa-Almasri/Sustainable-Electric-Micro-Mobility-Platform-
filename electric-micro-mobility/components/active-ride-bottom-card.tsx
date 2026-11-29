@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { EndRideConfirmSheet } from '@/components/end-ride-confirm-sheet';
 import { RouteStop } from '@/components/wayfinder/route';
@@ -103,7 +104,7 @@ export const ActiveRideDetails = memo(function ActiveRideDetails({
         <View style={styles.vehicleLine}>
           <View style={[styles.tile, { backgroundColor: c.photoTile }]}>
             {imageSource ? (
-              <Image source={imageSource} style={styles.tileImage} resizeMode="contain" />
+              <Image source={imageSource} style={styles.tileImage} contentFit="contain" contentPosition="center" cachePolicy="memory-disk" accessibilityLabel={visual.title} />
             ) : (
               <Ionicons name="bicycle" size={20} color="#121212" />
             )}

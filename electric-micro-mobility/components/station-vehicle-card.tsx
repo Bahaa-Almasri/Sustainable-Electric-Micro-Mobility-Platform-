@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import React, { memo, useMemo } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { ScanIcon } from '@/components/wayfinder/icons';
 import { Button } from '@/components/wayfinder/ui';
@@ -79,7 +80,7 @@ export const StationVehicleCard = memo(function StationVehicleCard({
       <View style={styles.top}>
         <View style={[styles.tile, { backgroundColor: c.photoTile }]}>
           {imageSource ? (
-            <Image source={imageSource} style={styles.image} resizeMode="contain" accessibilityLabel={visual.title} />
+            <Image source={imageSource} style={styles.image} contentFit="contain" contentPosition="center" cachePolicy="memory-disk" accessibilityLabel={visual.title} />
           ) : (
             <Ionicons name={visual.icon} size={32} color="#121212" accessibilityLabel={visual.title} />
           )}

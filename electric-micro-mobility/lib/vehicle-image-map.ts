@@ -1,4 +1,6 @@
-import type { ImageSourcePropType } from 'react-native';
+import type { ImageSource } from 'expo-image';
+
+type VehicleImageSource = ImageSource | number;
 
 /** Values of `public.vehicles.type` (Postgres `vehicle_type`). */
 export type VehicleKind = 'scooter' | 'bike' | 'car';
@@ -13,15 +15,22 @@ type VehicleVisualConfig = {
   title: string;
   subtitle: string;
   icon: 'flash' | 'bicycle' | 'bicycle-outline' | 'car-outline';
-  image: ImageSourcePropType | null;
+  image: VehicleImageSource | null;
 };
 
 type VehicleImageKey = VehicleKind | 'generic';
+type VehicleImageSize = 'hero' | 'thumbnail';
 
-const VEHICLE_IMAGE_MAP: Record<VehicleKind, ImageSourcePropType> = {
-  scooter: require('@/assets/vehicles/electric-scooter-elite.png'),
-  bike: require('@/assets/vehicles/ebike.png'),
-  car: require('@/assets/vehicles/microlino.png'),
+const VEHICLE_IMAGE_MAP: Record<VehicleKind, VehicleImageSource> = {
+  scooter: require('@/assets/vehicles/scooter.webp'),
+  bike: require('@/assets/vehicles/bike.webp'),
+  car: require('@/assets/vehicles/car.webp'),
+};
+
+const VEHICLE_THUMBNAIL_MAP: Record<VehicleKind, VehicleImageSource> = {
+  scooter: require('@/assets/vehicles/scooter-thumb.webp'),
+  bike: require('@/assets/vehicles/bike-thumb.webp'),
+  car: require('@/assets/vehicles/car-thumb.webp'),
 };
 
 const VEHICLE_VISUALS: Record<VehicleKind, Omit<VehicleVisualConfig, 'image'>> = {
@@ -98,23 +107,24 @@ function imageKeyFromVehicleType(rawType: string | null | undefined): VehicleIma
   return 'generic';
 }
 
-export function getVehicleImageSelection(rawType: string | null | undefined): {
+export function getVehicleImageSelection(rawType: string | null | undefined, size: VehicleImageSize = 'hero'): {
   key: VehicleImageKey;
   normalizedType: string;
-  source: ImageSourcePropType | null;
+  source: VehicleImageSource | null;
 } {
   const normalizedType = normalizeVehicleType(rawType);
   const key = imageKeyFromVehicleType(rawType);
+  const images = size === 'thumbnail' ? VEHICLE_THUMBNAIL_MAP : VEHICLE_IMAGE_MAP;
   return {
     key,
     normalizedType,
-    source: key === 'generic' ? null : VEHICLE_IMAGE_MAP[key],
+    source: key === 'generic' ? null : images[key],
   };
 }
 
-/** Image for this vehicle: driven only by `vehicles.type`. */
-export function getVehicleImageSource(rawType: string | null | undefined): ImageSourcePropType | null {
-  return getVehicleImageSelection(rawType).source;
+/** Small cards use thumbnails; detail and sign-in artwork use the hero size. */
+export function getVehicleImageSource(rawType: string | null | undefined, size: VehicleImageSize = 'thumbnail'): VehicleImageSource | null {
+  return getVehicleImageSelection(rawType, size).source;
 }
 
 export function getVehicleVisual(rawType: string | null | undefined): VehicleVisualConfig & { kind: VehicleKind } {

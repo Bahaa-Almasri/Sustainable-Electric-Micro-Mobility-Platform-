@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -21,8 +21,9 @@ import { FontFamily, LoaderAccent } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useWayfinder } from '@/hooks/use-wayfinder';
 import { toast } from '@/lib/toast';
+import { getVehicleImageSource } from '@/lib/vehicle-image-map';
 
-const SCOOTER = require('@/assets/vehicles/electric-scooter-elite.png');
+const SCOOTER = getVehicleImageSource('scooter', 'hero');
 
 export default function SignInScreen() {
   const insets = useSafeAreaInsets();
@@ -90,8 +91,17 @@ export default function SignInScreen() {
             <Text style={[styles.brandText, { color: c.text }]}>EcoMobility</Text>
           </View>
           <View style={[styles.ring, { borderColor: c.line }]} />
-          <View style={[styles.circle, { backgroundColor: c.photoTile }]} />
-          <Image source={SCOOTER} style={styles.scooter} resizeMode="contain" accessibilityLabel="Electric scooter" />
+          <View testID="vehicle-hero-circle" style={[styles.circle, { backgroundColor: c.photoTile }]}>
+            <Image
+              testID="vehicle-hero-image"
+              source={SCOOTER}
+              style={styles.scooter}
+              contentFit="contain"
+              contentPosition="center"
+              cachePolicy="memory-disk"
+              accessibilityLabel="Electric scooter"
+            />
+          </View>
         </View>
 
         <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">
@@ -174,8 +184,8 @@ const styles = StyleSheet.create({
   brandDot: { width: 12, height: 12, borderRadius: 6 },
   brandText: { fontFamily: FontFamily.display, fontSize: 16, letterSpacing: -0.2 },
   ring: { position: 'absolute', right: -50, top: -30, width: 236, height: 236, borderRadius: 118, borderWidth: 1 },
-  circle: { position: 'absolute', right: -6, top: 14, width: 160, height: 160, borderRadius: 80 },
-  scooter: { position: 'absolute', right: 0, top: -4, width: 190, height: 190 },
+  circle: { position: 'absolute', right: 0, top: 14, width: 160, height: 160, borderRadius: 80, alignItems: 'center', justifyContent: 'center' },
+  scooter: { width: '86%', height: '86%' },
   title: { fontFamily: FontFamily.display, fontSize: 44, lineHeight: 48, letterSpacing: -1.8, marginTop: 8 },
   subtitle: { fontFamily: FontFamily.regular, fontSize: 17, marginTop: 6 },
   form: { marginTop: 8 },

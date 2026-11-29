@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScanToRideModal } from '@/components/scan-to-ride-modal';
@@ -65,6 +66,7 @@ export default function VehicleDetailScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const [vehicle, setVehicle] = useState<VehicleWithState | null>(null);
+  const [batteryWidth, setBatteryWidth] = useState(120);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [startRideBusy, setStartRideBusy] = useState(false);
@@ -117,6 +119,8 @@ export default function VehicleDetailScreen() {
       ? null
       : Math.round(vehicle.battery_level);
   const lowBattery = batteryRounded != null && batteryRounded <= 20;
+  const batteryDigits = batteryRounded == null ? 1 : String(batteryRounded).length;
+  const batteryFontSize = Math.min(112, batteryWidth / (batteryDigits * 0.66 + 0.35));
 
   const primaryActionEnabled = !!user && (availability === 'available' || reservedByCurrentUser);
   const reserveActionEnabled = !!user && availability === 'available';
@@ -236,19 +240,15 @@ export default function VehicleDetailScreen() {
         </View>
 
         <View style={styles.hero}>
-          <View style={[styles.circle, { backgroundColor: c.photoTile }]} />
-          {imageSelection.source ? (
-            <Image source={imageSelection.source} resizeMode="contain" style={styles.image} accessibilityLabel={visual.title} />
-          ) : (
-            <View style={styles.imageFallback}>
-              <Ionicons name="bicycle-outline" size={64} color="#121212" />
-            </View>
-          )}
-          <View>
+          <View style={styles.batterySummary} onLayout={(event) => setBatteryWidth(event.nativeEvent.layout.width)}>
             <Text style={[Type.label, { color: c.muted }]}>BATTERY</Text>
-            <Text style={[styles.battery, { color: c.text }]}>
+            <Text
+              style={[styles.battery, { color: c.text, fontSize: batteryFontSize, lineHeight: batteryFontSize * 1.05, letterSpacing: -batteryFontSize * 0.04 }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.5}>
               {batteryRounded ?? '—'}
-              {batteryRounded != null ? <Text style={[styles.percent, { color: c.accent }]}>%</Text> : null}
+              {batteryRounded != null ? <Text style={[styles.percent, { color: c.accent, fontSize: batteryFontSize * 0.3 }]}>%</Text> : null}
             </Text>
             <View style={[styles.track, { backgroundColor: c.line }]}>
               <View
@@ -258,6 +258,21 @@ export default function VehicleDetailScreen() {
                 ]}
               />
             </View>
+          </View>
+          <View testID="vehicle-hero-circle" style={[styles.circle, { backgroundColor: c.photoTile }]}>
+            {imageSelection.source ? (
+              <Image
+                testID="vehicle-hero-image"
+                source={imageSelection.source}
+                contentFit="contain"
+                contentPosition="center"
+                cachePolicy="memory-disk"
+                style={styles.image}
+                accessibilityLabel={visual.title}
+              />
+            ) : (
+              <Ionicons name="bicycle-outline" size={64} color="#121212" />
+            )}
           </View>
         </View>
 
@@ -350,13 +365,13 @@ const styles = StyleSheet.create({
   notFound: { paddingHorizontal: 24, gap: 12 },
   content: { paddingHorizontal: 24 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  hero: { height: 276, justifyContent: 'center' },
-  circle: { position: 'absolute', right: -74, top: 2, width: 270, height: 270, borderRadius: 135 },
-  image: { position: 'absolute', right: -24, top: 0, width: 270, height: 270 },
-  imageFallback: { position: 'absolute', right: 20, top: 100 },
+  hero: { minHeight: 260, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  batterySummary: { flex: 1, minWidth: 0 },
+  circle: { flex: 1.4, maxWidth: 240, aspectRatio: 1, borderRadius: 120, alignItems: 'center', justifyContent: 'center' },
+  image: { width: '86%', height: '86%' },
   battery: { fontFamily: FontFamily.display, fontSize: 112, lineHeight: 112, letterSpacing: -5 },
   percent: { fontSize: 34, letterSpacing: 0 },
-  track: { width: 120, height: 6, borderRadius: 3, marginTop: 8, overflow: 'hidden' },
+  track: { width: '100%', maxWidth: 120, height: 6, borderRadius: 3, marginTop: 8, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },
   name: { fontFamily: FontFamily.display, fontSize: 40, lineHeight: 44, letterSpacing: -1.6, marginTop: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 16, borderTopWidth: 1.5 },

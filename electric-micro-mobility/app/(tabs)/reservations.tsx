@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
-  Image,
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
@@ -108,7 +108,7 @@ const HoldTicket = memo(function HoldTicket({ item, cancelling, onExpired, onVie
         </View>
         <View style={styles.vehicleRow}>
           <View style={[styles.photo, { backgroundColor: c.photoTile }]}>
-            {imageSource ? <Image source={imageSource} style={styles.photoImage} resizeMode="contain" /> : null}
+            {imageSource ? <Image source={imageSource} style={styles.photoImage} contentFit="contain" contentPosition="center" cachePolicy="memory-disk" accessibilityLabel={vehicleName(item)} /> : null}
           </View>
           <View style={styles.vehicleText}>
             <Text style={[styles.vehicleName, { color: c.text }]} numberOfLines={1}>
