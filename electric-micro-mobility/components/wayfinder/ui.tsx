@@ -3,7 +3,6 @@ import { type ReactNode, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -15,8 +14,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line } from 'react-native-svg';
 
-import { FontFamily, Type } from '@/constants/theme';
+import { FontFamily, SurfaceStyle, Type } from '@/constants/theme';
 import { useWayfinder } from '@/hooks/use-wayfinder';
+import { MotionPressable } from './motion';
 
 type ButtonVariant = 'primary' | 'secondary' | 'inverse' | 'text';
 
@@ -53,14 +53,14 @@ export function Button({
   const { c } = useWayfinder();
   const colors = {
     primary: { bg: c.accent, fg: c.onAccent, border: 'transparent' },
-    secondary: { bg: 'transparent', fg: c.text, border: c.text },
+    secondary: { bg: c.surface, fg: c.text, border: c.line },
     inverse: { bg: c.inverse, fg: c.inverseText, border: 'transparent' },
     text: { bg: 'transparent', fg: c.accentText, border: 'transparent' },
   }[variant];
   const inactive = disabled || loading;
 
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: inactive, busy: loading }}
@@ -69,11 +69,12 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         {
-          height,
+          minHeight: height,
+          paddingVertical: 12,
           borderRadius: radius,
           backgroundColor: colors.bg,
           borderColor: colors.border,
-          borderWidth: variant === 'secondary' ? 1.5 : 0,
+          borderWidth: variant === 'secondary' ? 1 : 0,
           justifyContent: spread ? 'space-between' : 'center',
           paddingHorizontal: spread ? 22 : 12,
           opacity: disabled ? 0.45 : pressed ? 0.86 : 1,
@@ -85,13 +86,13 @@ export function Button({
       ) : (
         <>
           {leading}
-          <Text style={[Type.button, { color: colors.fg }]} numberOfLines={1}>
+          <Text style={[Type.button, { color: colors.fg, flexShrink: 1, textAlign: 'center' }]}>
             {label}
           </Text>
           {trailing}
         </>
       )}
-    </Pressable>
+    </MotionPressable>
   );
 }
 
@@ -107,7 +108,7 @@ type IconButtonProps = {
 export function IconButton({ icon, onPress, label, variant = 'outline', size = 44, style }: IconButtonProps) {
   const { c } = useWayfinder();
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
@@ -117,11 +118,11 @@ export function IconButton({ icon, onPress, label, variant = 'outline', size = 4
         { width: size, height: size, borderRadius: size / 2, opacity: pressed ? 0.8 : 1 },
         variant === 'inverse'
           ? { backgroundColor: c.inverse }
-          : { borderWidth: 1.5, borderColor: variant === 'line' ? c.line : c.text },
+          : { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line },
         style,
       ]}>
       {icon}
-    </Pressable>
+    </MotionPressable>
   );
 }
 
@@ -134,13 +135,13 @@ export function BackButton({ onPress }: { onPress: () => void }) {
 
 type FieldProps = TextInputProps & { label: string; style?: StyleProp<ViewStyle> };
 
-/** Uppercase label over a bottom line that thickens on focus. */
+/** A persistent label and a generous, clearly focused input. */
 export function Field({ label, style, onFocus, onBlur, ...input }: FieldProps) {
   const { c } = useWayfinder();
   const [focused, setFocused] = useState(false);
   return (
     <View style={style}>
-      <Text style={[Type.label, { color: c.muted }]}>{label.toUpperCase()}</Text>
+      <Text style={[styles.fieldLabel, { color: c.text }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={c.muted}
@@ -157,7 +158,7 @@ export function Field({ label, style, onFocus, onBlur, ...input }: FieldProps) {
           Type.input,
           styles.input,
           input.multiline && styles.inputMultiline,
-          { color: c.text, borderBottomColor: focused ? c.text : c.line, borderBottomWidth: focused ? 2 : 1.5 },
+          { color: c.text, backgroundColor: c.surface, borderColor: focused ? c.accentText : c.line },
         ]}
       />
     </View>
@@ -200,7 +201,7 @@ export function PageHeader({ title, subtitle }: { title: string; subtitle?: stri
   const { c } = useWayfinder();
   const { top } = useSafeAreaInsets();
   return (
-    <View style={[styles.header, { paddingTop: top + 16 }]}>
+    <View style={[styles.header, { paddingTop: top + 24 }]}>
       <Text style={[Type.pageTitle, { color: c.text }]} accessibilityRole="header">
         {title}
       </Text>
@@ -225,6 +226,25 @@ export function EmptyNote({ text }: { text: string }) {
   return <Text style={[styles.empty, { color: c.muted }]}>{text}</Text>;
 }
 
+export function EmptyState({ icon, title, description, action }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  description: string;
+  action?: { label: string; onPress: () => void };
+}) {
+  const { c } = useWayfinder();
+  return (
+    <Card style={styles.emptyState}>
+      <View style={[styles.emptyIcon, { backgroundColor: c.accentSoft }]}>
+        <Ionicons name={icon} size={28} color={c.accentText} />
+      </View>
+      <Text style={[Type.sectionTitle, { color: c.text, textAlign: 'center' }]}>{title}</Text>
+      <Text style={[Type.secondary, { color: c.muted, textAlign: 'center' }]}>{description}</Text>
+      {action ? <Button label={action.label} onPress={action.onPress} style={styles.emptyAction} height={48} /> : null}
+    </Card>
+  );
+}
+
 type UnderlineTabsProps<T extends string> = {
   options: { label: string; value: T }[];
   value: T;
@@ -235,20 +255,20 @@ type UnderlineTabsProps<T extends string> = {
 export function UnderlineTabs<T extends string>({ options, value, onChange, style }: UnderlineTabsProps<T>) {
   const { c } = useWayfinder();
   return (
-    <View style={[styles.tabs, { borderBottomColor: c.line }, style]} accessibilityRole="tablist">
+    <View style={[styles.tabs, { backgroundColor: c.tile }, style]} accessibilityRole="tablist">
       {options.map((opt) => {
         const active = opt.value === value;
         return (
-          <Pressable
+          <MotionPressable
             key={opt.value}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             onPress={() => onChange(opt.value)}
-            style={[styles.tab, active && { borderBottomColor: c.accent }]}>
+            style={[styles.tab, active && { backgroundColor: c.surface }]}>
             <Text style={[styles.tabText, { color: active ? c.text : c.muted }, active && styles.tabTextActive]}>
               {opt.label}
             </Text>
-          </Pressable>
+          </MotionPressable>
         );
       })}
     </View>
@@ -318,8 +338,9 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   button: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconButton: { alignItems: 'center', justifyContent: 'center' },
-  input: { minHeight: 40, paddingVertical: 8, paddingHorizontal: 0 },
-  inputMultiline: { minHeight: 66, textAlignVertical: 'top' },
+  fieldLabel: { fontFamily: FontFamily.semibold, fontSize: 14, lineHeight: 20, marginBottom: 8 },
+  input: { minHeight: 54, paddingVertical: 14, paddingHorizontal: 16, borderWidth: 1, borderRadius: 16 },
+  inputMultiline: { minHeight: 116, textAlignVertical: 'top' },
   dashed: { height: 2, overflow: 'hidden' },
   pill: {
     minHeight: 26,
@@ -330,13 +351,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pillText: { fontFamily: FontFamily.bold, fontSize: 12 },
-  card: { borderRadius: 20, borderWidth: 1 },
-  header: { paddingHorizontal: 24, paddingBottom: 14 },
-  headerSub: { fontFamily: FontFamily.regular, fontSize: 16, marginTop: 8 },
+  card: { ...SurfaceStyle, borderWidth: 1 },
+  header: { paddingHorizontal: 24, paddingBottom: 24 },
+  headerSub: { fontFamily: FontFamily.regular, fontSize: 16, lineHeight: 23, marginTop: 6 },
   empty: { fontFamily: FontFamily.regular, fontSize: 14, lineHeight: 20, paddingVertical: 8 },
-  tabs: { flexDirection: 'row', gap: 22, borderBottomWidth: 1 },
-  tab: { height: 40, justifyContent: 'center', borderBottomWidth: 2.5, borderBottomColor: 'transparent', marginBottom: -1 },
-  tabText: { fontFamily: FontFamily.semibold, fontSize: 15 },
+  emptyState: { padding: 28, alignItems: 'center', gap: 10 },
+  emptyIcon: { width: 60, height: 60, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
+  emptyAction: { marginTop: 10, alignSelf: 'stretch' },
+  tabs: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 18 },
+  tab: { flex: 1, minHeight: 44, paddingHorizontal: 10, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  tabText: { fontFamily: FontFamily.semibold, fontSize: 15, textAlign: 'center' },
   tabTextActive: { fontFamily: FontFamily.bold },
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
   inlineBackdrop: {

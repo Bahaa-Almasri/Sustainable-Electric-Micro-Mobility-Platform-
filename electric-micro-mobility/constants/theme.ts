@@ -90,15 +90,25 @@ export const FontFamily = {
 } as const;
 
 export const Type = {
-  pageTitle: { fontFamily: FontFamily.display, fontSize: 42, lineHeight: 44, letterSpacing: -1.8 },
-  detailTitle: { fontFamily: FontFamily.display, fontSize: 32, lineHeight: 34, letterSpacing: -1.2 },
-  sectionTitle: { fontFamily: FontFamily.display, fontSize: 22, lineHeight: 26, letterSpacing: -0.6 },
+  pageTitle: { fontFamily: FontFamily.display, fontSize: 36, lineHeight: 42, letterSpacing: -1.2 },
+  detailTitle: { fontFamily: FontFamily.display, fontSize: 30, lineHeight: 36, letterSpacing: -1 },
+  sectionTitle: { fontFamily: FontFamily.display, fontSize: 21, lineHeight: 27, letterSpacing: -0.5 },
   stat: { fontFamily: FontFamily.display, fontSize: 26, lineHeight: 30, letterSpacing: -0.6 },
-  label: { fontFamily: FontFamily.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 1.3 },
-  body: { fontFamily: FontFamily.bold, fontSize: 15, lineHeight: 20 },
-  secondary: { fontFamily: FontFamily.regular, fontSize: 13, lineHeight: 18 },
+  label: { fontFamily: FontFamily.semibold, fontSize: 12, lineHeight: 18, letterSpacing: 1 },
+  body: { fontFamily: FontFamily.semibold, fontSize: 16, lineHeight: 23 },
+  secondary: { fontFamily: FontFamily.regular, fontSize: 14, lineHeight: 21 },
   input: { fontFamily: FontFamily.medium, fontSize: 17 },
   button: { fontFamily: FontFamily.bold, fontSize: 16 },
+} as const;
+
+/** Shared elevation and corners, keeping the Wayfinder palette and typefaces. */
+export const SurfaceStyle = {
+  borderRadius: 24,
+  shadowColor: '#121212',
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.04,
+  shadowRadius: 16,
+  elevation: 2,
 } as const;
 
 export const Fonts = Platform.select({
