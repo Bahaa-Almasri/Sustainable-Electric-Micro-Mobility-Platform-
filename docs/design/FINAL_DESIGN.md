@@ -2,9 +2,11 @@
 
 This is the design spec for the EcoMobility mobile app (iOS and Android, Expo / React Native). It covers all 9 main screens in light and dark mode.
 
+**Implementation refresh, November 29, 2026:** the app retains Wayfinder’s palette, fonts, transit motifs, Expo Router, and API architecture. Navigation now always shows labels; stations use bike-dock icons and availability badges, with searchable station cards. Shared controls, reservations, wallet, support, and account have been refreshed for simpler interactions and more comfortable spacing. The pictures below are the original visual references; the component descriptions reflect the updated implementation.
+
 The final design is **Wayfinder** (Design D). Wallet, Support and Account use the layouts from **Coral Clarity** (Design A), drawn in Wayfinder's type, colours and components.
 
-> **Status:** built in the Expo app on `feat/wayfinder-frontend-revamp`. All names, prices, stations and numbers in the pictures are sample data.
+> **Status:** implemented in the Expo app on `main`. All names, prices, stations and numbers in the pictures are sample data.
 >
 > Some functions shown here don't work yet. Their designs stay, and they're tracked in the [Feature Agenda](FEATURE_AGENDA.md).
 
@@ -101,10 +103,10 @@ Two typefaces, both free on Google Fonts:
 | Hero number | Bricolage | 112 | 800 | −5 | Battery |
 | Ride timer | Bricolage | 84 | 800 | 0 | Active ride, centred |
 | Page hero | Bricolage | 58 | 800 | −2.5 | "Join the network." |
-| Countdown | Bricolage | 60–76 | 800 | −2.5 to −3 | Hold timer, Wallet balance |
-| Page title | Bricolage | 42–44 | 800 | −1.8 | Reservations, Wallet, Support, Welcome back |
-| Detail title | Bricolage | 32–40 | 800 | −1.2 to −1.6 | Central Station, Scooter Elite |
-| Section title | Bricolage | 22 | 800 | −0.6 | Ride packages, Your tickets |
+| Countdown | Bricolage | 52–64 | 800 | −2 | Hold timer, Wallet balance |
+| Page title | Bricolage | 36–44 | 800 | −1.2 to −1.8 | Reservations, Wallet, Support, Welcome back |
+| Detail title | Bricolage | 30–40 | 800 | −1 to −1.6 | Central Station, Scooter Elite |
+| Section title | Bricolage | 21 | 800 | −0.5 | Ride packages, Your tickets |
 | Stat value | Bricolage | 22–32 | 800 | −1 | Stats, prices |
 | Input | Instrument | 17–18 | 500 | 0 | Field text |
 | Button | Instrument | 15–18 | 700 | 0 | All buttons |
@@ -120,7 +122,7 @@ Timers use tabular numbers so the digits don't jump as they count.
 - **Spacing:** multiples of 4 (mostly 8, 12, 16, 24).
 - **Screen margins:** 24 for text, 16 for cards, so cards sit slightly wider than the text.
 - **Touch targets:** at least 44 × 44.
-- **Tab bar clearance:** content ends above y = 758, where the tab bar starts.
+- **Tab bar clearance:** scrolling content uses `useTabBarSpace()` to clear the 64-high bar and the device’s bottom safe area.
 
 | Radius | Used for |
 |---|---|
@@ -141,14 +143,16 @@ Timers use tabular numbers so the digits don't jump as they count.
 
 ### Tab bar
 
-Floating pill, 64 high, radius 32, 16 from each edge, using the `inverse` colour. The active tab is a coral pill (48 high) with icon and label, and inactive tabs are icons only that shrink on narrow phones. In dark mode the bar is cream, so it stands out against the screen.
+Floating navigation, 64 high with radius 24 and equal-width tabs, using the `inverse` colour. Every tab always shows an icon and label. The selected tab places both its icon and label inside a coral highlight, with a 52-high touch target. The Reservations tab uses the compact label “Reserve” with the full accessible name “Reservations”. The bar is capped at 580 wide on larger screens. In dark mode the bar is cream. Signed-in users arrive on Map.
+
+The highlight glides between tabs in 220 ms, and screens use a subtle cross-fade. Transitions can be interrupted by another tap. Both animations are disabled when reduced motion is enabled.
 
 ### Buttons
 
 | Type | Style | Example |
 |---|---|---|
 | Primary | Coral fill, near-black text | Login, Scan to Ride, Submit |
-| Secondary | Transparent, 1.5 `text` border | Reserve, Cancel |
+| Secondary | `surface` fill, 1 `line` border | Reserve, Cancel |
 | Inverse | `inverse` fill | Stop ride |
 | Text | No background, `accentText` colour | Cancel reservation |
 | Icon | Circle, 44–48 | Back, close, refresh |
@@ -157,7 +161,7 @@ Only one primary button appears per area.
 
 ### Map controls
 
-Filters is an `inverse` pill, 48 high, with an icon and label, top-left over the map. It shows a small coral dot when a map filter is on, as the app does today. Refresh is a 48 `inverse` circle, top-right. Both sit below the status area.
+A compact surface header contains the map title, station-name search, labeled Filters control, and Refresh. A bottom rail lists matching stations, availability, and distance with estimated walking time when location is available. Stations are sorted by distance, or alphabetically without location. Search filters both the map and rail locally. Empty results have a reset action. The map camera leaves room for the header and rail.
 
 ### Photo tile
 
@@ -165,7 +169,7 @@ The vehicle photos are dark, so they always sit on `photoTile`, in both themes: 
 
 ### Inputs
 
-No box. An uppercase 12 label sits above the text, with a bottom line: `line` when idle, `text` at 2 thick when focused.
+Persistent 14-point labels sit above rounded inputs with at least 54 height. Inputs use `surface` fill and a `line` border that changes to `accentText` on focus. Multiline fields have at least 116 height. Buttons have generous touch targets and subtle spring feedback; new entrance animations and map camera motion respect reduced-motion settings.
 
 ### Route line
 
@@ -183,9 +187,10 @@ Card with a dashed tear line, and 24 circular notches in the screen background c
 
 | Marker | Style |
 |---|---|
-| Selected station | 48 coral circle, near-black number, soft halo |
-| Station | 30 circle, 2.5 `text` border, vehicle count |
-| Empty station | 30 circle, dashed `muted` border, shown only if Show Empty Stations is on |
+| Selected station | Coral bike-dock pin, availability badge, soft halo |
+| Station | 48 rounded bike-dock pin, pointer, coral vehicle-count badge, accessible station name and availability |
+| Empty station | Dashed `muted` dock pin with zero badge, shown only if Show Empty Stations is on |
+| Parking station | Inverse pin with P and free-space badge during an active ride |
 | You | Blue dot with soft ring |
 
 ### Step indicator
