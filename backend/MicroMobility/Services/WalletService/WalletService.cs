@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using MicroMobility.Data;
 using MicroMobility.DTOs;
 using MicroMobility.Helpers;
@@ -15,9 +16,8 @@ public interface IWalletService
     Task<WalletOverviewResponse> GetOverviewAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Grants a package's ride credits. There is no payment gateway yet: no money moves and no
-    /// payments row is written (payments.ride_id is NOT NULL, so a package payment cannot be
-    /// represented until that schema changes).
+    /// Credits a package's units to the wallet: a money package at the current unit price, a units
+    /// package at its fixed count. There is no payment gateway yet, so no card is charged.
     /// </summary>
     Task<PurchasePackageResponse> PurchaseAsync(PurchasePackageRequest request, CancellationToken cancellationToken);
 }
@@ -25,14 +25,19 @@ public interface IWalletService
 public sealed class WalletService : IWalletService
 {
     private const int RecentPaymentsLimit = 20;
+    private const int RecentTransactionsLimit = 30;
 
     private readonly AppDbContext _db;
     private readonly ICurrentUser _currentUser;
+    private readonly IWalletLedger _ledger;
+    private readonly WalletOptions _options;
 
-    public WalletService(AppDbContext db, ICurrentUser currentUser)
+    public WalletService(AppDbContext db, ICurrentUser currentUser, IWalletLedger ledger, IOptions<WalletOptions> options)
     {
         _db = db;
         _currentUser = currentUser;
+        _ledger = ledger;
+        _options = options.Value;
     }
 
     public async Task<IReadOnlyList<RidePackageResponse>> ListPackagesAsync(CancellationToken cancellationToken)
@@ -40,9 +45,10 @@ public sealed class WalletService : IWalletService
         var packages = await _db.RidePackages.AsNoTracking()
             .Where(p => p.IsActive ?? true)
             .OrderBy(p => p.Price == null)
+            .ThenBy(p => p.Kind)
             .ThenBy(p => p.Price)
             .ToListAsync(cancellationToken);
-        return packages.Select(RidePackageResponse.FromEntity).ToList();
+        return packages.Select(p => RidePackageResponse.FromEntity(p, _options)).ToList();
     }
 
     public async Task<WalletOverviewResponse> GetOverviewAsync(CancellationToken cancellationToken)
@@ -74,7 +80,17 @@ public sealed class WalletService : IWalletService
                 p.ProviderPaymentReference, p.FailureReason, p.PaidAt, p.CreatedAt, p.UpdatedAt))
             .ToListAsync(cancellationToken);
 
-        return new WalletOverviewResponse(purchases, methods, payments);
+        var balance = await _ledger.GetBalanceAsync(userId, cancellationToken);
+        var transactions = await _db.WalletTransactions.AsNoTracking()
+            .Where(t => t.UserId == userId)
+            .OrderByDescending(t => t.CreatedAt)
+            .Take(RecentTransactionsLimit)
+            .Select(t => new WalletTransactionResponse(
+                t.Id, t.Kind, t.Units, t.AmountUsd, t.BalanceAfter, t.RideId, t.PackageId, t.Description, t.CreatedAt))
+            .ToListAsync(cancellationToken);
+
+        var summary = new WalletSummary(balance, _options.ToUsd(balance), _options.UnitPriceUsd, "USD");
+        return new WalletOverviewResponse(summary, transactions, purchases, methods, payments);
     }
 
     public async Task<PurchasePackageResponse> PurchaseAsync(
@@ -84,20 +100,24 @@ public sealed class WalletService : IWalletService
         var packageId = Guard.Required(request.PackageId, "package_id");
 
         var package = await _db.RidePackages.AsNoTracking()
-            .Where(p => p.Id == packageId)
-            .Select(p => new { p.RideCredits })
+            .Where(p => p.Id == packageId && (p.IsActive ?? true))
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new KeyNotFoundException("Package not found");
 
-        var purchase = new UserPackagePurchase
-        {
-            UserId = userId,
-            PackageId = packageId,
-            RidesRemaining = package.RideCredits ?? 0
-        };
+        var offer = RidePackageResponse.FromEntity(package, _options);
+        if (offer.Units <= 0) throw new ArgumentException("This package has no units to add.");
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+
+        var purchase = new UserPackagePurchase { UserId = userId, PackageId = packageId, RidesRemaining = 0 };
         _db.UserPackagePurchases.Add(purchase);
         await _db.SaveChangesAsync(cancellationToken);
 
-        return new PurchasePackageResponse(true, purchase.Id, null);
+        var entry = await _ledger.PostAsync(
+            userId, WalletTransactionKinds.TopUp, offer.Units, null, packageId, package.Title, cancellationToken,
+            package.Price);
+
+        await transaction.CommitAsync(cancellationToken);
+        return new PurchasePackageResponse(true, purchase.Id, null, entry.Units, entry.BalanceAfter);
     }
 }

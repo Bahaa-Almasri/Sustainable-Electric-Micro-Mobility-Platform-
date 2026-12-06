@@ -9,10 +9,15 @@ public sealed class AccountAndScreenTests : IntegrationTestBase
 {
     public AccountAndScreenTests(IntegrationTestFixture fixture) : base(fixture) { }
 
-    private Task<RidePackage> SeedPackageAsync(string title, decimal price, int credits, bool active = true) =>
+    private Task<RidePackage> SeedPackageAsync(
+        string title, decimal price, int units, bool active = true, string kind = PackageKinds.Units) =>
         WithDbAsync(async db =>
         {
-            var package = new RidePackage { Title = title, Price = price, RideCredits = credits, IsActive = active, Currency = "USD" };
+            var package = new RidePackage
+            {
+                Title = title, Price = price, IsActive = active, Currency = "USD",
+                Kind = kind, Units = kind == PackageKinds.Units ? units : null
+            };
             db.RidePackages.Add(package);
             await db.SaveChangesAsync();
             return package;
@@ -32,23 +37,47 @@ public sealed class AccountAndScreenTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task Purchasing_a_package_grants_its_credits_and_shows_in_the_overview()
+    public async Task Packages_report_units_and_bundle_savings()
     {
-        var (user, client) = await SignedInUserAsync();
-        var package = await SeedPackageAsync("City 5-pack", 12.99m, 5);
+        var (_, client) = await SignedInUserAsync();
+        await SeedPackageAsync("Top up $10", 10m, 0, kind: PackageKinds.Money);
+        await SeedPackageAsync("Commuter 25", 30m, 25);
+
+        var packages = await ReadAsync<List<RidePackageResponse>>(await client.GetAsync("/wallet/packages"));
+
+        var topUp = packages.Single(p => p.Kind == PackageKinds.Money);
+        topUp.Units.Should().Be(6.66m);          // $10 at 1.5 $/unit, rounded down
+        topUp.BonusPercent.Should().Be(0);
+        var bundle = packages.Single(p => p.Kind == PackageKinds.Units);
+        bundle.Units.Should().Be(25m);
+        bundle.BonusPercent.Should().Be(20);     // $30 for $37.50 worth of units
+    }
+
+    [Fact]
+    public async Task Purchasing_a_package_credits_units_and_shows_in_the_overview()
+    {
+        var (user, client) = await SignedInUserAsync(walletUnits: 0m);
+        var package = await SeedPackageAsync("Starter 10", 13.5m, 10);
 
         var purchase = await ReadAsync<PurchasePackageResponse>(await PostAsync(client, "/wallet/purchase",
             new PurchasePackageRequest(package.Id)));
         purchase.Ok.Should().BeTrue();
+        purchase.UnitsAdded.Should().Be(10m);
+        purchase.BalanceUnits.Should().Be(10m);
 
         var overview = await ReadJsonAsync(await client.GetAsync("/wallet/overview"));
+        var wallet = overview.GetProperty("wallet");
+        wallet.GetProperty("balance_units").GetDecimal().Should().Be(10m);
+        wallet.GetProperty("balance_usd").GetDecimal().Should().Be(15m);
+        wallet.GetProperty("unit_price_usd").GetDecimal().Should().Be(1.5m);
+        var line = overview.GetProperty("transactions")[0];
+        line.GetProperty("kind").GetString().Should().Be(WalletTransactionKinds.TopUp);
+        line.GetProperty("units").GetDecimal().Should().Be(10m);
+        line.GetProperty("amount_usd").GetDecimal().Should().Be(13.5m);   // what was paid
         var bought = overview.GetProperty("purchases")[0];
         bought.GetProperty("purchase_id").GetString().Should().Be(purchase.PurchaseId.ToString());
         bought.GetProperty("user_id").GetString().Should().Be(user.Id.ToString());
-        bought.GetProperty("rides_remaining").GetInt32().Should().Be(5);
-        bought.GetProperty("ride_packages").GetProperty("title").GetString().Should().Be("City 5-pack");
         overview.GetProperty("payment_methods").GetArrayLength().Should().Be(0);
-        overview.GetProperty("recent_payments").GetArrayLength().Should().Be(0);
     }
 
     [Fact]

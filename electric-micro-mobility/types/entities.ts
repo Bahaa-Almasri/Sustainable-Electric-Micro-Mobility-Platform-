@@ -63,14 +63,44 @@ export type RideRowWithVehicle = RideRow & {
 /** GET /rides/pricing/catalog → `rates` keyed by normalized vehicle type (scooter | bike | car). */
 export type RidePricingCatalog = Record<string, RidePricingSnapshot & { source?: string }>;
 
+/** `money`: a dollar top-up. `units`: a fixed bundle of units, usually discounted. */
+export type PackageKind = 'money' | 'units';
+
 export type PackageRow = {
   package_id: string;
   title: string | null;
   description: string | null;
+  /** Legacy ride credits; unused since the wallet moved to units. */
   ride_credits: number | null;
   price: number | null;
   currency: string | null;
   is_active: boolean | null;
+  kind: PackageKind;
+  /** Units the buyer gets today (a top-up converts at the current unit price). */
+  units: number;
+  /** Saving vs. buying the same units at the unit price; 0 for top-ups. */
+  bonus_percent: number;
+};
+
+/** Balance in units plus its dollar value at `unit_price_usd`. */
+export type WalletSummary = {
+  balance_units: number;
+  balance_usd: number;
+  unit_price_usd: number;
+  currency: string;
+};
+
+/** Ledger line: positive units for a top-up, negative for a ride. */
+export type WalletTransactionRow = {
+  transaction_id: string;
+  kind: 'top_up' | 'ride_charge';
+  units: number;
+  amount_usd: number;
+  balance_after: number;
+  ride_id: string | null;
+  package_id: string | null;
+  description: string | null;
+  created_at: string;
 };
 
 export type PurchaseRow = {

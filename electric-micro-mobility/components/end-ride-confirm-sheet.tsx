@@ -7,6 +7,7 @@ import { Button } from '@/components/wayfinder/ui';
 import { FontFamily, Type } from '@/constants/theme';
 import { useWayfinder } from '@/hooks/use-wayfinder';
 import { elapsedSeconds, estimateRideCost, formatRideDuration } from '@/lib/ride-time';
+import { formatUnits } from '@/lib/units';
 import type { RidePricingSnapshot } from '@/types/entities';
 
 type EndRideConfirmSheetProps = {
@@ -75,7 +76,7 @@ export function EndRideConfirmSheet({
             </View>
             <View style={[styles.stat, styles.statDivided, { borderLeftColor: c.line }]}>
               <Text style={[Type.secondary, { color: c.muted }]}>So far</Text>
-              <Text style={[Type.stat, { color: c.text }]}>{cost == null ? '—' : `$${cost.toFixed(2)}`}</Text>
+              <Text style={[Type.stat, { color: c.text }]}>{cost == null ? '—' : formatUnits(cost)}</Text>
             </View>
           </View>
           <Text style={[styles.fine, { color: c.muted }]}>The final price is confirmed on your receipt.</Text>

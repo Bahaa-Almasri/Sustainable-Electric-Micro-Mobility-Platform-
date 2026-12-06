@@ -220,14 +220,19 @@ export default function MapScreen() {
     if (!user || !scanVehicleId) return;
     setStartRideBusyVehicleId(scanVehicleId);
     try {
-      const { error } = await startRide({
+      const { error, insufficientBalance } = await startRide({
         userId: user.id,
         vehicleId: scanVehicleId,
         startLat: userLocation?.latitude ?? region.latitude,
         startLng: userLocation?.longitude ?? region.longitude,
       });
       if (error) {
-        toast.error('Cannot start ride', { message: error });
+        toast.error(insufficientBalance ? 'Top up to ride' : 'Cannot start ride', {
+          message: error,
+          action: insufficientBalance
+            ? { label: 'Wallet', onPress: () => { closeScanToRideList(); router.push('/(tabs)/wallet' as Href); } }
+            : undefined,
+        });
         return;
       }
       toast.success('Ride started', { message: 'Have a safe trip.' });

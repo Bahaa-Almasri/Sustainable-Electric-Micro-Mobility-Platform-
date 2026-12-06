@@ -8,6 +8,7 @@ using MicroMobility.Services.CurrentUser;
 using MicroMobility.Services.Pricing;
 using MicroMobility.Services.Realtime;
 using MicroMobility.Services.Reservations;
+using MicroMobility.Services.WalletService;
 
 namespace MicroMobility.Services.RideService;
 
@@ -30,19 +31,22 @@ public sealed class RideService : IRideService
     private readonly IPricingService _pricing;
     private readonly IReservationExpiry _expiry;
     private readonly INotificationNotifier _notifier;
+    private readonly IWalletLedger _ledger;
 
     public RideService(
         AppDbContext db,
         ICurrentUser currentUser,
         IPricingService pricing,
         IReservationExpiry expiry,
-        INotificationNotifier notifier)
+        INotificationNotifier notifier,
+        IWalletLedger ledger)
     {
         _db = db;
         _currentUser = currentUser;
         _pricing = pricing;
         _expiry = expiry;
         _notifier = notifier;
+        _ledger = ledger;
     }
 
     public async Task<RideResponse?> GetActiveAsync(CancellationToken cancellationToken)
@@ -115,6 +119,16 @@ public sealed class RideService : IRideService
         }
 
         var rate = await _pricing.GetRateAsync(PricingRules.KeyFor(vehicle.Type), cancellationToken);
+
+        // The wallet must cover at least the unlock fee. Minutes are charged at the end even if
+        // they take the balance below zero, and a negative balance blocks the next ride.
+        var balance = await _ledger.GetBalanceAsync(userId, cancellationToken);
+        if (balance < (decimal)rate.InitialFee)
+        {
+            throw new ConflictException(
+                $"You need at least {rate.InitialFee:0.##} units to unlock this vehicle. Top up your wallet to ride.",
+                ErrorCodes.InsufficientBalance);
+        }
 
         var ride = new Ride
         {
@@ -207,6 +221,11 @@ public sealed class RideService : IRideService
             .ExecuteUpdateAsync(s => s.SetProperty(v => v.AvailabilityStatus, VehicleAvailabilityStatus.Available), cancellationToken);
 
         await TouchVehicleStateAsync(ride.VehicleId, endTime, cancellationToken);
+
+        var charge = await _ledger.PostAsync(
+            userId, WalletTransactionKinds.RideCharge, -totalCost, ride.Id, null,
+            RideChargeLabel(vehicleType, bill.DurationMinutes), cancellationToken);
+
         await transaction.CommitAsync(cancellationToken);
 
         await _notifier.NotifyAsync(userId, NotificationEvents.RideEnded,
@@ -216,7 +235,17 @@ public sealed class RideService : IRideService
             true,
             bill.DurationMinutes,
             new PricingSnapshot(bill.Rate.InitialFee, bill.Rate.PricePerMinute),
-            bill.TotalPrice);
+            bill.TotalPrice,
+            -charge.Units,
+            -charge.AmountUsd,
+            charge.BalanceAfter);
+    }
+
+    /// <summary>Ledger line for a ride, e.g. "Scooter ride · 12 min".</summary>
+    private static string RideChargeLabel(VehicleType type, int minutes)
+    {
+        var key = PricingRules.KeyFor(type);
+        return $"{char.ToUpperInvariant(key[0])}{key[1..]} ride · {minutes} min";
     }
 
     private Task<int> TouchVehicleStateAsync(Guid vehicleId, DateTime now, CancellationToken cancellationToken) =>

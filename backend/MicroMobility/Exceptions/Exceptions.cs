@@ -15,6 +15,7 @@ public static class ErrorCodes
     public const string VehicleUnavailable = "VehicleUnavailable";
     public const string VehicleReservedByAnotherUser = "VehicleReservedByAnotherUser";
     public const string RideNotActive = "RideNotActive";
+    public const string InsufficientBalance = "InsufficientBalance";
     public const string RateLimited = "RateLimited";
 }
 

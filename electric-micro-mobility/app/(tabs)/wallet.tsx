@@ -12,14 +12,8 @@ import { useAuth } from '@/contexts/auth-context';
 import { useTabBarSpace, useWayfinder } from '@/hooks/use-wayfinder';
 import { fetchRidePackages, fetchWalletOverview, purchaseRidePackage } from '@/lib/mobility-api';
 import { toast } from '@/lib/toast';
-import type { PackageRow, PaymentMethodRow, PaymentRow, PurchaseRow } from '@/types/entities';
-
-function formatMoney(amount: number | null | undefined, currency: string | null | undefined): string {
-  const cur = currency ?? 'USD';
-  const value = Number(amount ?? 0);
-  if (cur === 'USD' || cur === '$') return `$${value.toFixed(2)}`;
-  return `${cur} ${value.toFixed(2)}`;
-}
+import { formatUnits, formatUsd, getUnitPriceUsd, unitsToUsd } from '@/lib/units';
+import type { PackageRow, PaymentMethodRow, WalletSummary, WalletTransactionRow } from '@/types/entities';
 
 function formatDay(iso: string | null): string | null {
   if (!iso) return null;
@@ -32,16 +26,24 @@ function methodLabel(m: PaymentMethodRow): string {
   return `${m.brand ?? m.provider ?? 'Card'} •• ${m.last_four ?? '0000'}`;
 }
 
-/** Package with the lowest price per ride, highlighted in the row. */
-function bestValueId(packages: PackageRow[]): string | null {
-  let best: { id: string; perRide: number } | null = null;
-  for (const pkg of packages) {
-    const rides = pkg.ride_credits ?? 0;
-    if (rides <= 0 || pkg.price == null) continue;
-    const perRide = pkg.price / rides;
-    if (!best || perRide < best.perRide) best = { id: pkg.package_id, perRide };
+/** The bundle with the biggest saving gets the "best value" highlight. */
+function bestBundleId(bundles: PackageRow[]): string | null {
+  let best: PackageRow | null = null;
+  for (const pkg of bundles) {
+    if ((pkg.bonus_percent ?? 0) <= 0) continue;
+    if (!best || pkg.bonus_percent > best.bonus_percent) best = pkg;
   }
-  return best?.id ?? null;
+  return best?.package_id ?? null;
+}
+
+function purchaseMessage(pkg: PackageRow | null): string {
+  if (!pkg) return '';
+  const price = formatUsd(pkg.price);
+  if (pkg.kind === 'money') {
+    return `Add ${price} to your wallet. You get ${formatUnits(pkg.units)} at ${formatUsd(getUnitPriceUsd())} per unit.`;
+  }
+  const saving = pkg.bonus_percent > 0 ? ` That's ${pkg.bonus_percent}% off.` : '';
+  return `Get ${formatUnits(pkg.units)} for ${price}.${saving}`;
 }
 
 export default function WalletScreen() {
@@ -50,9 +52,9 @@ export default function WalletScreen() {
   const { user } = useAuth();
 
   const [packages, setPackages] = useState<PackageRow[]>([]);
-  const [purchases, setPurchases] = useState<PurchaseRow[]>([]);
+  const [wallet, setWallet] = useState<WalletSummary | null>(null);
+  const [transactions, setTransactions] = useState<WalletTransactionRow[]>([]);
   const [methods, setMethods] = useState<PaymentMethodRow[]>([]);
-  const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [buyingId, setBuyingId] = useState<string | null>(null);
@@ -60,12 +62,13 @@ export default function WalletScreen() {
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const screenFocusRef = useRef(false);
 
-  const totalRidesRemaining = useMemo(
-    () => purchases.reduce((s, p) => s + (p.rides_remaining ?? 0), 0),
-    [purchases]
-  );
+  const topUps = useMemo(() => packages.filter((p) => p.kind === 'money'), [packages]);
+  const bundles = useMemo(() => packages.filter((p) => p.kind === 'units'), [packages]);
+  const featuredId = useMemo(() => bestBundleId(bundles), [bundles]);
   const defaultMethod = useMemo(() => methods.find((m) => m.is_default) ?? methods[0] ?? null, [methods]);
-  const highlightedId = useMemo(() => bestValueId(packages), [packages]);
+
+  const balance = wallet?.balance_units ?? 0;
+  const unitPrice = wallet?.unit_price_usd ?? getUnitPriceUsd();
 
   const load = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -75,17 +78,16 @@ export default function WalletScreen() {
       try {
         const [pkgRes, overview] = await Promise.all([fetchRidePackages(), fetchWalletOverview()]);
 
-        if (!pkgRes.error && pkgRes.data) setPackages(pkgRes.data);
-        else setPackages([]);
+        setPackages(!pkgRes.error && pkgRes.data ? pkgRes.data : []);
 
         if (!overview.error) {
-          setPurchases(overview.purchases as PurchaseRow[]);
+          setWallet(overview.wallet);
+          setTransactions(overview.transactions);
           setMethods(overview.payment_methods);
-          setPayments(overview.recent_payments);
         } else {
-          setPurchases([]);
+          setWallet(null);
+          setTransactions([]);
           setMethods([]);
-          setPayments([]);
         }
       } finally {
         setLoading(false);
@@ -122,10 +124,12 @@ export default function WalletScreen() {
     setPurchaseError(null);
     setBuyingId(pkg.package_id);
     try {
-      const { error } = await purchaseRidePackage(user.id, pkg);
+      const { error, data } = await purchaseRidePackage(user.id, pkg);
       if (error) { setPurchaseError(error); return; }
       setPendingPackage(null);
-      toast.success('Package added', { message: `${pkg.title ?? 'Package'} is now in your wallet.` });
+      toast.success(`${formatUnits(data?.units_added ?? pkg.units)} added`, {
+        message: data ? `Your balance is now ${formatUnits(data.balance_units)}.` : undefined,
+      });
       void load({ silent: true });
     } finally { setBuyingId(null); }
   }
@@ -138,8 +142,6 @@ export default function WalletScreen() {
     return <WalletSkeleton pageBg={c.bg} cardBg={c.surface} />;
   }
 
-  const currentPurchase = purchases[0] ?? null;
-
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
     <ScrollView
@@ -150,19 +152,24 @@ export default function WalletScreen() {
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={LoaderAccent} colors={[LoaderAccent]} />
       }>
       <View style={styles.pageHeader}>
-        <PageHeader title="Wallet" subtitle="Your rides, all in one place." />
+        <PageHeader title="Wallet" subtitle="Rides cost an unlock fee plus a rate per minute, paid in units." />
       </View>
 
       <FadeIn style={[styles.balance, { backgroundColor: c.accent }]}>
         <View style={styles.balanceTop}>
           <View style={styles.sectionRow}>
-          <Text style={[Type.label, styles.balanceLabel, { color: c.onAccent }]}>AVAILABLE RIDES</Text>
-          <TicketIcon color={c.onAccent} size={24} />
+            <Text style={[Type.label, styles.balanceLabel, { color: c.onAccent }]}>BALANCE</Text>
+            <TicketIcon color={c.onAccent} size={24} />
           </View>
           <View style={styles.balanceRow}>
-            <Text style={[styles.balanceValue, { color: c.onAccent }]}>{totalRidesRemaining}</Text>
-            <Text style={[styles.balanceUnit, { color: c.onAccent }]}>rides</Text>
+            <Text style={[styles.balanceValue, { color: c.onAccent }]} accessibilityLabel={`Balance ${formatUnits(balance)}`}>
+              {Number(balance.toFixed(2)).toString()}
+            </Text>
+            <Text style={[styles.balanceUnit, { color: c.onAccent }]}>{Math.abs(balance) === 1 ? 'unit' : 'units'}</Text>
           </View>
+          <Text style={[styles.balanceUsd, { color: c.onAccent }]}>
+            ≈ {formatUsd(wallet?.balance_usd ?? unitsToUsd(balance))} · 1 unit = {formatUsd(unitPrice)}
+          </Text>
         </View>
         <View style={styles.tear}>
           <View style={[styles.notch, styles.notchLeft, { backgroundColor: c.bg }]} />
@@ -170,10 +177,12 @@ export default function WalletScreen() {
           <View style={[styles.notch, styles.notchRight, { backgroundColor: c.bg }]} />
         </View>
         <View style={styles.balanceBottom}>
-          <Text style={[styles.balanceMeta, { color: c.onAccent }]} numberOfLines={1}>
-            {currentPurchase
-              ? `${currentPurchase.ride_packages?.title ?? 'Package'} · ${currentPurchase.rides_remaining ?? 0} left`
-              : 'No package yet'}
+          <Text style={[styles.balanceMeta, { color: c.onAccent }]} numberOfLines={2}>
+            {balance < 0
+              ? 'Your last ride went past your balance. Top up to ride again.'
+              : balance === 0
+                ? 'Top up to start riding.'
+                : 'Enough for your next ride.'}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -185,21 +194,47 @@ export default function WalletScreen() {
             </Text>
           </Pressable>
         </View>
-        {totalRidesRemaining > 0 ? (
+        {balance > 0 ? (
           <Button label="Find a ride" variant="inverse" onPress={() => router.push('/(tabs)/map' as Href)}
             height={48} radius={16} style={styles.findRide} />
         ) : null}
       </FadeIn>
 
-      <SectionTitle title="Ride packages" style={styles.section} />
-      {packages.length === 0 ? (
+      <SectionTitle title="Top up" style={styles.section} />
+      {topUps.length === 0 ? (
         <View style={styles.pad}>
-          <EmptyNote text="No packages available yet." />
+          <EmptyNote text="No top-ups available yet." />
+        </View>
+      ) : (
+        <View style={styles.topUps}>
+          {topUps.map((pkg) => (
+            <Pressable
+              key={pkg.package_id}
+              accessibilityRole="button"
+              accessibilityLabel={`Top up ${formatUsd(pkg.price)} for ${formatUnits(pkg.units)}`}
+              onPress={() => onBuy(pkg)}
+              disabled={!!buyingId}
+              style={({ pressed }) => [
+                styles.topUp,
+                { backgroundColor: c.surface, borderColor: c.line, opacity: pressed ? 0.85 : 1 },
+              ]}>
+              <Text style={[styles.topUpPrice, { color: c.text }]}>{formatUsd(pkg.price).replace('.00', '')}</Text>
+              <Text style={[Type.secondary, { color: c.muted }]}>{formatUnits(pkg.units)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      <SectionTitle title="Unit bundles" style={styles.section} />
+      {bundles.length === 0 ? (
+        <View style={styles.pad}>
+          <EmptyNote text="No bundles available yet." />
         </View>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.packages}>
-          {packages.map((pkg) => {
-            const featured = pkg.package_id === highlightedId;
+          {bundles.map((pkg) => {
+            const featured = pkg.package_id === featuredId;
+            const perUnit = pkg.units > 0 && pkg.price != null ? pkg.price / pkg.units : null;
             return (
               <View
                 key={pkg.package_id}
@@ -209,33 +244,35 @@ export default function WalletScreen() {
                     ? { backgroundColor: c.inverse, borderColor: c.inverse }
                     : { backgroundColor: c.surface, borderColor: c.line },
                 ]}>
-                {featured ? (
-                  <View style={[styles.valueBadge, { backgroundColor: c.accent }]}>
-                    <Text style={[styles.valueBadgeText, { color: c.onAccent }]}>BEST VALUE</Text>
+                {pkg.bonus_percent > 0 ? (
+                  <View style={[styles.valueBadge, { backgroundColor: featured ? c.accent : c.accentSoft }]}>
+                    <Text style={[styles.valueBadgeText, { color: featured ? c.onAccent : c.accentText }]}>
+                      {featured ? `BEST VALUE · ${pkg.bonus_percent}% OFF` : `${pkg.bonus_percent}% OFF`}
+                    </Text>
                   </View>
                 ) : <View style={styles.badgeSpace} />}
-                <Text style={[styles.packageName, { color: featured ? c.inverseText : c.text }]} numberOfLines={2}>
-                  {pkg.title ?? 'Package'}
+                <Text style={[styles.packageName, { color: featured ? c.inverseText : c.text }]} numberOfLines={1}>
+                  {pkg.title ?? 'Bundle'}
                 </Text>
                 <Text style={[styles.packageCount, { color: featured ? c.inverseText : c.text }]}>
-                  {pkg.ride_credits ?? 0}
+                  {Number(pkg.units.toFixed(2)).toString()}
                 </Text>
-                <Text style={[Type.label, { color: featured ? c.inverseMuted : c.muted }]}>RIDES</Text>
-                {(pkg.ride_credits ?? 0) > 0 && pkg.price != null ? (
+                <Text style={[Type.label, { color: featured ? c.inverseMuted : c.muted }]}>UNITS</Text>
+                {perUnit != null ? (
                   <Text style={[Type.secondary, { color: featured ? c.inverseMuted : c.muted, marginTop: 6 }]}>
-                    {formatMoney(pkg.price / pkg.ride_credits!, pkg.currency)} / ride
+                    {formatUsd(perUnit)} / unit
                   </Text>
                 ) : null}
                 <DashedLine color={featured ? c.inverseMuted : c.line} style={styles.packageTear} />
                 <Button
-                  label={formatMoney(pkg.price, pkg.currency)}
+                  label={formatUsd(pkg.price)}
                   variant={featured ? 'primary' : 'secondary'}
                   onPress={() => onBuy(pkg)}
                   loading={buyingId === pkg.package_id}
                   height={44}
                   radius={14}
                   style={styles.buy}
-                  accessibilityLabel={`Buy ${pkg.title ?? 'package'} for ${formatMoney(pkg.price, pkg.currency)}`}
+                  accessibilityLabel={`Buy ${formatUnits(pkg.units)} for ${formatUsd(pkg.price)}`}
                 />
               </View>
             );
@@ -243,27 +280,40 @@ export default function WalletScreen() {
         </ScrollView>
       )}
 
-      {purchases.length > 0 ? (
-        <>
-          <SectionTitle title="Your packages" style={styles.section} />
-          <Card style={styles.list}>
-            {purchases.map((p, i) => (
-              <View key={p.purchase_id} style={[styles.row, i > 0 && { borderTopWidth: 1, borderTopColor: c.line }]}>
-                <View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}>
-                  <TicketIcon color={c.accentText} size={20} />
-                </View>
-                <Text style={[Type.body, styles.rowText, { color: c.text }]} numberOfLines={1}>
-                  {p.ride_packages?.title ?? 'Package'}
-                </Text>
-                <Text style={[Type.secondary, { color: c.muted }]}>{p.rides_remaining ?? 0} rides left</Text>
-              </View>
-            ))}
-          </Card>
-        </>
-      ) : (
+      <SectionTitle title="Activity" style={styles.section} />
+      {transactions.length === 0 ? (
         <View style={styles.pad}>
-          <EmptyNote text="No purchases yet." />
+          <EmptyNote text="Top-ups and ride charges will show up here." />
         </View>
+      ) : (
+        <Card style={styles.list}>
+          {transactions.map((t, i) => {
+            const credit = t.units >= 0;
+            return (
+              <View key={t.transaction_id} style={[styles.row, i > 0 && { borderTopWidth: 1, borderTopColor: c.line }]}>
+                <View style={[styles.rowIcon, { backgroundColor: credit ? c.accentSoft : c.tile }]}>
+                  {credit
+                    ? <Ionicons name="add" size={20} color={c.accentText} />
+                    : <RouteIcon color={c.text} size={20} />}
+                </View>
+                <View style={styles.rowText}>
+                  <Text style={[Type.body, { color: c.text }]} numberOfLines={1}>
+                    {t.description ?? (credit ? 'Top up' : 'Ride')}
+                  </Text>
+                  <Text style={[Type.secondary, { color: c.muted }]} numberOfLines={1}>
+                    {[formatDay(t.created_at), `Balance ${formatUnits(t.balance_after)}`].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+                <View style={styles.amountCol}>
+                  <Text style={[styles.amount, { color: credit ? c.success : c.text }]}>
+                    {credit ? '+' : '−'}{formatUnits(Math.abs(t.units))}
+                  </Text>
+                  <Text style={[Type.secondary, { color: c.muted }]}>{formatUsd(Math.abs(t.amount_usd))}</Text>
+                </View>
+              </View>
+            );
+          })}
+        </Card>
       )}
 
       <View style={[styles.sectionRow, styles.section]}>
@@ -296,32 +346,6 @@ export default function WalletScreen() {
         </Card>
       )}
 
-      <SectionTitle title="Recent payments" style={styles.section} />
-      {payments.length === 0 ? (
-        <View style={styles.pad}>
-          <EmptyNote text="No payment history." />
-        </View>
-      ) : (
-        <Card style={styles.list}>
-          {payments.map((pay, i) => (
-            <View key={pay.payment_id} style={[styles.row, i > 0 && { borderTopWidth: 1, borderTopColor: c.line }]}>
-              <View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}>
-                <TicketIcon color={c.accentText} size={20} />
-              </View>
-              <View style={styles.rowText}>
-                <Text style={[Type.body, { color: c.text }]} numberOfLines={1}>
-                  Payment
-                </Text>
-                <Text style={[Type.secondary, styles.capitalize, { color: c.muted }]} numberOfLines={1}>
-                  {[formatDay(pay.created_at), pay.status ?? 'unknown', pay.method?.replace(/_/g, ' ')].filter(Boolean).join(' · ')}
-                </Text>
-              </View>
-              <Text style={[styles.amount, { color: c.text }]}>{formatMoney(pay.amount, pay.currency)}</Text>
-            </View>
-          ))}
-        </Card>
-      )}
-
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="View ride history"
@@ -334,12 +358,13 @@ export default function WalletScreen() {
         <Ionicons name="chevron-forward" size={18} color={c.muted} />
       </Pressable>
     </ScrollView>
-    <Dialog visible={!!pendingPackage} title="Add a ride package"
-      message={`Get ${pendingPackage?.ride_credits ?? 0} rides with ${pendingPackage?.title ?? 'this package'} for ${formatMoney(pendingPackage?.price, pendingPackage?.currency)}.`}
+    <Dialog visible={!!pendingPackage}
+      title={pendingPackage?.kind === 'money' ? 'Top up your wallet' : 'Buy a unit bundle'}
+      message={purchaseMessage(pendingPackage)}
       onRequestClose={() => { if (!buyingId) setPendingPackage(null); }}
       actions={[
         { label: 'Cancel', variant: 'secondary', disabled: !!buyingId, onPress: () => setPendingPackage(null) },
-        { label: 'Confirm purchase', loading: !!buyingId, onPress: () => void confirmPurchase() },
+        { label: `Pay ${formatUsd(pendingPackage?.price)}`, loading: !!buyingId, onPress: () => void confirmPurchase() },
       ]}>
       {purchaseError ? <Text style={[Type.secondary, { color: c.accentText }]} accessibilityRole="alert" accessibilityLiveRegion="assertive">{purchaseError}</Text> : null}
     </Dialog>
@@ -357,6 +382,7 @@ const styles = StyleSheet.create({
   balanceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 2 },
   balanceValue: { fontFamily: FontFamily.display, fontSize: 64, lineHeight: 74, letterSpacing: -2 },
   balanceUnit: { fontFamily: FontFamily.bold, fontSize: 17 },
+  balanceUsd: { fontFamily: FontFamily.semibold, fontSize: 14, opacity: 0.85 },
   tear: { height: 24, justifyContent: 'center' },
   tearLine: { marginHorizontal: 18, opacity: 0.45 },
   notch: { position: 'absolute', top: 0, width: 24, height: 24, borderRadius: 12 },
@@ -368,20 +394,23 @@ const styles = StyleSheet.create({
   findRide: { marginHorizontal: 20, marginBottom: 20, marginTop: 4 },
   section: { marginTop: 28, marginBottom: 14, marginHorizontal: 4 },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topUps: { flexDirection: 'row', gap: 10 },
+  topUp: { flex: 1, borderWidth: 1, borderRadius: 18, paddingVertical: 16, alignItems: 'center', gap: 2 },
+  topUpPrice: { fontFamily: FontFamily.display, fontSize: 26, letterSpacing: -0.5 },
   packages: { gap: 12, paddingVertical: 2 },
   package: { width: 166, borderWidth: 1, borderRadius: 22, padding: 16 },
-  packageName: { fontFamily: FontFamily.semibold, fontSize: 16, minHeight: 42 },
+  packageName: { fontFamily: FontFamily.semibold, fontSize: 16 },
   valueBadge: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, marginBottom: 12 },
   valueBadgeText: { fontFamily: FontFamily.bold, fontSize: 10, letterSpacing: 0.5 },
   badgeSpace: { height: 33 },
-  packageCount: { fontFamily: FontFamily.display, fontSize: 36, lineHeight: 42, letterSpacing: -1 },
+  packageCount: { fontFamily: FontFamily.display, fontSize: 36, lineHeight: 42, letterSpacing: -1, marginTop: 6 },
   packageTear: { marginVertical: 12 },
   buy: { paddingHorizontal: 2 },
   list: { paddingHorizontal: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16 },
   rowIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   rowText: { flex: 1, minWidth: 0 },
-  capitalize: { textTransform: 'capitalize' },
-  amount: { fontFamily: FontFamily.display, fontSize: 18 },
+  amountCol: { alignItems: 'flex-end' },
+  amount: { fontFamily: FontFamily.display, fontSize: 17 },
   history: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 20, padding: 12, borderWidth: 1, borderRadius: 20 },
 });

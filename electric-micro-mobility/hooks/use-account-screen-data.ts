@@ -2,13 +2,14 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { fetchAccountSummary } from '@/lib/mobility-api';
-import type { PurchaseRow, ReservationRow, RideRow, UserRow } from '@/types/entities';
+import type { PurchaseRow, ReservationRow, RideRow, UserRow, WalletSummary } from '@/types/entities';
 
 export function useAccountScreenData(userId: string | undefined) {
   const [profile, setProfile] = useState<UserRow | null>(null);
   const [rides, setRides] = useState<RideRow[]>([]);
   const [reservations, setReservations] = useState<ReservationRow[]>([]);
   const [purchases, setPurchases] = useState<PurchaseRow[]>([]);
+  const [wallet, setWallet] = useState<WalletSummary | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -36,9 +37,11 @@ export function useAccountScreenData(userId: string | undefined) {
 
         if (summary?.wallet) {
           setPurchases(summary.wallet.purchases ?? []);
+          setWallet(summary.wallet.wallet ?? null);
           setWalletError(null);
         } else {
           setPurchases([]);
+          setWallet(null);
           setWalletError(summary?.errors.wallet ?? error?.message ?? 'Wallet unavailable');
         }
       } finally {
@@ -81,6 +84,7 @@ export function useAccountScreenData(userId: string | undefined) {
     rides,
     reservations,
     purchases,
+    wallet,
     walletError,
     loading,
     refreshing,

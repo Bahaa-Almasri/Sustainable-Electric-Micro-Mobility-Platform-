@@ -340,6 +340,10 @@ try
     // ---------------------------------------------------------------------------
 
     builder.Services.Configure<CorsOptions>(builder.Configuration.GetSection(CorsOptions.SectionName));
+    builder.Services.AddOptions<WalletOptions>()
+        .Bind(builder.Configuration.GetSection(WalletOptions.SectionName))
+        .Validate(x => x.UnitPriceUsd > 0, "Wallet: UnitPriceUsd must be greater than 0.")
+        .ValidateOnStart();
     builder.Services.AddOptions<ReservationOptions>()
         .Bind(builder.Configuration.GetSection(ReservationOptions.SectionName))
         .Validate(x => x.MinTtlMinutes >= 1 && x.MaxTtlMinutes >= x.MinTtlMinutes
@@ -406,6 +410,7 @@ try
     builder.Services.AddScoped<IReservationService, ReservationService>();
     builder.Services.AddScoped<IReservationExpiry, ReservationExpiry>();
     builder.Services.AddScoped<IWalletService, WalletService>();
+    builder.Services.AddScoped<IWalletLedger, WalletLedger>();
     builder.Services.AddScoped<ISupportService, SupportService>();
     builder.Services.AddScoped<IScreenService, ScreenService>();
     builder.Services.AddScoped<ReservationExpirySweepJob>();     // Hangfire jobs are plain scoped classes

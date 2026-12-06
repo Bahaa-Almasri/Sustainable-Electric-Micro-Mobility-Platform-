@@ -15,6 +15,7 @@ import { useWayfinder } from '@/hooks/use-wayfinder';
 import { distanceMetersBetween } from '@/lib/geo-distance';
 import { fetchVehicleDetail } from '@/lib/mobility-api';
 import { elapsedSeconds, estimateRideCost, formatClock, formatRideDuration } from '@/lib/ride-time';
+import { formatUnits } from '@/lib/units';
 import { estimateRangeKm, getVehicleImageSource, getVehicleVisual, vehicleKindFromDbType } from '@/lib/vehicle-image-map';
 import type { RidePricingCatalog, RideRowWithVehicle, StationRow, VehicleWithState } from '@/types/entities';
 
@@ -126,7 +127,7 @@ export const ActiveRideDetails = memo(function ActiveRideDetails({
           <Text style={[styles.meta, { color: c.muted }]} numberOfLines={1}>
             {batteryPct == null ? 'Battery —' : `${batteryPct}% battery`}{rangeKm == null ? '' : ` · ${rangeKm} km range`}
           </Text>
-          <Text style={[styles.cost, { color: c.text }]}>{costSoFar == null ? '—' : `$${costSoFar.toFixed(2)}`} <Text style={{ color: c.muted }}>so far</Text></Text>
+          <Text style={[styles.cost, { color: c.text }]}>{costSoFar == null ? '—' : formatUnits(costSoFar)} <Text style={{ color: c.muted }}>so far</Text></Text>
         </View>
       </View>
 
@@ -169,7 +170,7 @@ export const ActiveRideDetails = memo(function ActiveRideDetails({
                 </View>
                 <View style={styles.stat}>
                   <Text style={[Type.secondary, { color: c.muted }]}>So far</Text>
-                  <Text style={[Type.stat, { color: c.text }]}>{costSoFar == null ? '—' : `$${costSoFar.toFixed(2)}`}</Text>
+                  <Text style={[Type.stat, { color: c.text }]}>{costSoFar == null ? '—' : formatUnits(costSoFar)}</Text>
                 </View>
               </View>
               <Button label="Back to map" onPress={() => setDetailsVisible(false)} />

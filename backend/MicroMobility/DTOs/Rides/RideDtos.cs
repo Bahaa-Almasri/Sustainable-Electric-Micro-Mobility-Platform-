@@ -9,7 +9,18 @@ public sealed record EndRideRequest(Guid? RideId, double? EndLat, double? EndLng
 
 public sealed record StartRideResponse(bool Ok, Guid RideId, PricingSnapshot Pricing);
 
-public sealed record EndRideResponse(bool Ok, int DurationMinutes, PricingSnapshot Pricing, double TotalPrice);
+/// <summary>
+/// `total_price` and the pricing snapshot are in units. `units_charged` is what left the wallet,
+/// `amount_usd` its dollar value, `balance_units` the balance after the charge.
+/// </summary>
+public sealed record EndRideResponse(
+    bool Ok,
+    int DurationMinutes,
+    PricingSnapshot Pricing,
+    double TotalPrice,
+    decimal UnitsCharged,
+    decimal AmountUsd,
+    decimal BalanceUnits);
 
 /// <summary>
 /// Every ride column, plus the names the app reads: `start_time`/`end_time` (= started_at/ended_at)

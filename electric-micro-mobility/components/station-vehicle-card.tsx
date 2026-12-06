@@ -15,6 +15,7 @@ import {
   getVehicleVisual,
   vehicleKindFromDbType,
 } from '@/lib/vehicle-image-map';
+import { formatUnits } from '@/lib/units';
 import type { RidePricingCatalog, VehicleWithState } from '@/types/entities';
 
 type StationVehicleCardProps = {
@@ -99,8 +100,8 @@ export const StationVehicleCard = memo(function StationVehicleCard({
           </View>
           {rate ? (
             <Text style={[styles.priceSub, { color: c.muted }]}>
-              <Text style={[styles.priceValue, { color: c.text }]}>${rate.price_per_minute.toFixed(2)}</Text>
-              /min · ${rate.initial_fee.toFixed(2)} start
+              <Text style={[styles.priceValue, { color: c.text }]}>{formatUnits(rate.price_per_minute, { short: true })}</Text>
+              /min · {formatUnits(rate.initial_fee, { short: true })} unlock
             </Text>
           ) : (
             <Text style={[styles.priceSub, { color: c.muted }]}>
