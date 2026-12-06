@@ -55,6 +55,11 @@ export const ScanToRideModal = memo(function ScanToRideModal({
   );
 
   const checkAvailability = useCallback(async () => {
+    // isAvailableAsync is web-only; on iOS/Android it throws, so assume the device has a camera.
+    if (Platform.OS !== 'web') {
+      setCameraAvailable(true);
+      return;
+    }
     try {
       const available = await CameraView.isAvailableAsync();
       setCameraAvailable(available);
