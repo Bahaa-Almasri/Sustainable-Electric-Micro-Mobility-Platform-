@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { formatUnits, formatUsd, getUnitPriceUsd } from '@/lib/units';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,6 +22,7 @@ import {
   startRide,
   type VehicleWithState,
 } from '@/lib/mobility-api';
+import { haptics } from '@/lib/haptics';
 import { toast } from '@/lib/toast';
 import { estimateRangeKm, getVehicleImageSelection, getVehicleVisual, vehicleKindFromDbType } from '@/lib/vehicle-image-map';
 import type { ReservationRow, RidePricingCatalog } from '@/types/entities';
@@ -164,14 +166,19 @@ export default function VehicleDetailScreen() {
         startLat = loc.coords.latitude;
         startLng = loc.coords.longitude;
       }
-      const { error: err } = await startRide({
+      const { error: err, insufficientBalance } = await startRide({
         userId: user.id,
         vehicleId: id,
         startLat,
         startLng,
       });
       if (err) {
-        toast.error('Cannot start ride', { message: err });
+        toast.error(insufficientBalance ? 'Top up to ride' : 'Cannot start ride', {
+          message: err,
+          action: insufficientBalance
+            ? { label: 'Wallet', onPress: () => { setScanVisible(false); router.push('/(tabs)/wallet' as Href); } }
+            : undefined,
+        });
         return;
       }
       setScanVisible(false);
@@ -204,6 +211,7 @@ export default function VehicleDetailScreen() {
       setMyReservation(latestMine ?? null);
       setReservationSuccessMessage(successMessage);
       await load();
+      haptics.success();
       setReservationSuccessVisible(true);
     } finally {
       setReserveLoadingVehicleId((current) => (current === id ? null : current));
@@ -289,7 +297,7 @@ export default function VehicleDetailScreen() {
           <View style={[styles.cell, styles.cellRight, { borderBottomColor: c.line, borderLeftColor: c.line }]}>
             <Text style={[Type.secondary, { color: c.muted }]}>Ride rate</Text>
             <Text style={[styles.cellValue, { color: c.text }]}>
-              {rate ? `$${rate.price_per_minute.toFixed(2)}` : 'N/A'}
+              {rate ? formatUnits(rate.price_per_minute, { short: true }) : 'N/A'}
               {rate ? <Text style={[styles.perMin, { color: c.muted }]}>/min</Text> : null}
             </Text>
           </View>
@@ -306,7 +314,7 @@ export default function VehicleDetailScreen() {
         </View>
 
         <Text style={[styles.note, { color: c.muted }]}>
-          {rate ? `$${rate.initial_fee.toFixed(2)} unlock fee · ` : ''}Last update{' '}
+          {rate ? `${formatUnits(rate.initial_fee)} unlock fee · 1 unit = ${formatUsd(getUnitPriceUsd())} · ` : ''}Last update{' '}
           {formatTimestamp(vehicle.last_updated ?? v?.last_gps_at)}
         </Text>
         {myReservation?.expires_at ? (

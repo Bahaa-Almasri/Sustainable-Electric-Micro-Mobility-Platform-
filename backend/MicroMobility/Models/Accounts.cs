@@ -1,5 +1,10 @@
 namespace MicroMobility.Models;
 
+/// <summary>
+/// A wallet package. <see cref="PackageKinds.Money"/>: a dollar top-up, converted to units at the
+/// configured unit price when bought. <see cref="PackageKinds.Units"/>: a fixed number of units for a
+/// fixed price (a bundle, usually discounted). <see cref="RideCredits"/> is legacy and unused.
+/// </summary>
 public sealed class RidePackage
 {
     public Guid Id { get; set; }
@@ -9,6 +14,45 @@ public sealed class RidePackage
     public decimal? Price { get; set; }
     public string? Currency { get; set; } = "USD";
     public bool? IsActive { get; set; } = true;
+    public string Kind { get; set; } = PackageKinds.Units;
+    /// <summary>Units granted by a units package. Null for a money package.</summary>
+    public decimal? Units { get; set; }
+}
+
+public static class PackageKinds
+{
+    public const string Money = "money";
+    public const string Units = "units";
+}
+
+/// <summary>A rider's balance, in units. Rides are priced in units (vehicle_pricing).</summary>
+public sealed class Wallet
+{
+    public Guid UserId { get; set; }
+    public decimal BalanceUnits { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>One line of the wallet ledger: positive units for a top-up, negative for a ride charge.</summary>
+public sealed class WalletTransaction
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public string Kind { get; set; } = WalletTransactionKinds.TopUp;
+    public decimal Units { get; set; }
+    /// <summary>Dollar value at the unit price in force when it happened.</summary>
+    public decimal AmountUsd { get; set; }
+    public decimal BalanceAfter { get; set; }
+    public Guid? RideId { get; set; }
+    public Guid? PackageId { get; set; }
+    public string? Description { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public static class WalletTransactionKinds
+{
+    public const string TopUp = "top_up";
+    public const string RideCharge = "ride_charge";
 }
 
 public sealed class UserPackagePurchase

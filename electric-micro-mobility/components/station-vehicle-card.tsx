@@ -15,6 +15,7 @@ import {
   getVehicleVisual,
   vehicleKindFromDbType,
 } from '@/lib/vehicle-image-map';
+import { formatUnits } from '@/lib/units';
 import type { RidePricingCatalog, VehicleWithState } from '@/types/entities';
 
 type StationVehicleCardProps = {
@@ -94,13 +95,15 @@ export const StationVehicleCard = memo(function StationVehicleCard({
               <View style={[styles.batteryFill, { width: `${batteryPct ?? 0}%`, backgroundColor: batteryColor }]} />
             </View>
             <Text style={[Type.secondary, styles.batteryText, { color: c.muted }]} numberOfLines={2}>
-              {batteryPct == null ? '—' : `${batteryPct}%`} · {rangeKm == null ? '—' : `${rangeKm} km`}
+              <Text style={[styles.batteryPct, { color: batteryColor }]}>{batteryPct == null ? '—' : `${batteryPct}%`}</Text>
+              {' · '}
+              {rangeKm == null ? '—' : `${rangeKm} km`}
             </Text>
           </View>
           {rate ? (
             <Text style={[styles.priceSub, { color: c.muted }]}>
-              <Text style={[styles.priceValue, { color: c.text }]}>${rate.price_per_minute.toFixed(2)}</Text>
-              /min · ${rate.initial_fee.toFixed(2)} start
+              <Text style={[styles.priceValue, { color: c.text }]}>{formatUnits(rate.price_per_minute, { short: true })}</Text>
+              /min · {formatUnits(rate.initial_fee, { short: true })} unlock
             </Text>
           ) : (
             <Text style={[styles.priceSub, { color: c.muted }]}>
@@ -150,6 +153,8 @@ const styles = StyleSheet.create({
   name: { fontSize: 16 },
   batteryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   batteryText: { flexShrink: 1 },
+  /** Same color as the bar (red under 25%, amber under 55%), so low battery reads at a glance. */
+  batteryPct: { fontFamily: FontFamily.bold },
   batteryTrack: { width: 44, height: 4, borderRadius: 2, overflow: 'hidden' },
   batteryFill: { height: 4, borderRadius: 2 },
   priceValue: { fontFamily: FontFamily.display, fontSize: 17 },

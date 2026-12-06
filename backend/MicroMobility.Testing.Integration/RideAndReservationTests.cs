@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MicroMobility.DTOs;
+using MicroMobility.Exceptions;
 using MicroMobility.Models;
 using MicroMobility.Services.Reservations;
 using MicroMobility.Testing.Integration.Infrastructure;
@@ -13,6 +14,42 @@ public sealed class RideAndReservationTests : IntegrationTestBase
 
     private Task<VehicleAvailabilityStatus> AvailabilityOf(Guid vehicleId) =>
         WithDbAsync(db => db.Vehicles.Where(v => v.Id == vehicleId).Select(v => v.AvailabilityStatus).SingleAsync());
+
+    [Fact]
+    public async Task Starting_a_ride_needs_the_unlock_fee_in_the_wallet()
+    {
+        var (_, client) = await SignedInUserAsync(walletUnits: 0m);
+        var vehicle = await SeedVehicleAsync(type: VehicleType.Scooter);
+        await SeedPricingAsync("scooter", 0.5, 0.2);
+
+        var problem = await ProblemAsync(await PostAsync(client, "/rides/start", new StartRideRequest(vehicle.Id, 1, 1)), 409);
+
+        problem.GetProperty("code").GetString().Should().Be(ErrorCodes.InsufficientBalance);
+        (await AvailabilityOf(vehicle.Id)).Should().Be(VehicleAvailabilityStatus.Available);
+    }
+
+    [Fact]
+    public async Task Ending_a_ride_writes_one_ledger_line()
+    {
+        var (user, client) = await SignedInUserAsync(walletUnits: 1m);
+        var vehicle = await SeedVehicleAsync(type: VehicleType.Scooter);
+        await SeedPricingAsync("scooter", 0.5, 0.2);
+        var start = await ReadAsync<StartRideResponse>(await PostAsync(client, "/rides/start", new StartRideRequest(vehicle.Id, 1, 1)));
+        await WithDbAsync(db => db.Rides.Where(r => r.Id == start.RideId)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.StartedAt, DateTime.UtcNow.AddMinutes(-9.5))));
+
+        var end = await ReadAsync<EndRideResponse>(await PostAsync(client, "/rides/end", new EndRideRequest(start.RideId, 1, 1)));
+        await ProblemAsync(await PostAsync(client, "/rides/end", new EndRideRequest(start.RideId, 1, 1)), 409);
+
+        end.UnitsCharged.Should().Be(2.5m);       // 0.5 + 10 min × 0.2
+        end.BalanceUnits.Should().Be(-1.5m);      // minutes are charged even past zero
+        var lines = await WithDbAsync(db => db.WalletTransactions.Where(t => t.UserId == user.Id).ToListAsync());
+        lines.Should().ContainSingle().Which.RideId.Should().Be(start.RideId);
+
+        var next = await SeedVehicleAsync(type: VehicleType.Scooter);
+        var blocked = await ProblemAsync(await PostAsync(client, "/rides/start", new StartRideRequest(next.Id, 1, 1)), 409);
+        blocked.GetProperty("code").GetString().Should().Be(ErrorCodes.InsufficientBalance);
+    }
 
     [Fact]
     public async Task Full_ride_start_to_end_bills_from_the_rate_snapshot()
@@ -42,6 +79,9 @@ public sealed class RideAndReservationTests : IntegrationTestBase
             new EndRideRequest(start.RideId, 33.91, 35.51)));
         end.DurationMinutes.Should().Be(5);
         end.TotalPrice.Should().Be(4.5);
+        end.UnitsCharged.Should().Be(4.5m);       // rates are in units
+        end.AmountUsd.Should().Be(6.75m);         // at 1.5 $/unit
+        end.BalanceUnits.Should().Be(95.5m);      // 100 seeded − 4.5
         (await AvailabilityOf(vehicle.Id)).Should().Be(VehicleAvailabilityStatus.Available);
 
         var ride = await WithDbAsync(db => db.Rides.SingleAsync(r => r.Id == start.RideId));

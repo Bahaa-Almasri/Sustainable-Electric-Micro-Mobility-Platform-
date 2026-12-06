@@ -35,6 +35,7 @@ import { useTabBarSpace } from '@/hooks/use-wayfinder';
 import { matchesAccountSearch } from '@/lib/account-search';
 import { toast } from '@/lib/toast';
 import { LANGUAGE_LABELS, THEME_LABELS } from '@/lib/preferences/labels';
+import { formatUnits, formatUnitsWithUsd } from '@/lib/units';
 import { LANGUAGE_PICKER_OPTIONS, THEME_PICKER_OPTIONS } from '@/lib/preferences/picker-options';
 import type { AppLanguage, ThemeMode } from '@/types/app-preferences';
 import type { RideRow } from '@/types/entities';
@@ -87,7 +88,7 @@ export default function AccountScreen() {
     profile,
     rides,
     reservations,
-    purchases,
+    wallet,
     walletError,
     loading,
     refreshing,
@@ -126,10 +127,7 @@ export default function AccountScreen() {
     [rides]
   );
 
-  const walletCredits = useMemo(
-    () => purchases.reduce((s, p) => s + (p.rides_remaining ?? 0), 0),
-    [purchases]
-  );
+  const balanceUnits = wallet?.balance_units ?? 0;
 
   const activeReservations = useMemo(
     () => reservations.filter((r) => (r.status ?? '').toLowerCase() === 'active').length,
@@ -150,7 +148,7 @@ export default function AccountScreen() {
     return `Riding since ${d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`;
   }, [rides]);
 
-  const walletLine = walletError ? 'Tap to refresh in Wallet' : `${walletCredits} ride credits`;
+  const walletLine = walletError ? 'Tap to refresh in Wallet' : `${formatUnitsWithUsd(balanceUnits)} balance`;
 
   const statsItems = useMemo((): StatItem[] => {
     const km = totalDistanceM / 1000;
@@ -170,10 +168,10 @@ export default function AccountScreen() {
         positive: true,
       },
       { key: 'mins', label: 'Total time', value: `${totalMinutes}`, unit: 'min' },
-      { key: 'wallet', label: 'Ride credits', value: walletError ? '—' : `${walletCredits}` },
+      { key: 'wallet', label: 'Wallet', value: walletError ? '—' : formatUnits(balanceUnits, { short: true }) },
       { key: 'resv', label: 'Active holds', value: `${activeReservations}` },
     ];
-  }, [rides.length, totalMinutes, walletCredits, walletError, activeReservations, totalDistanceM, co2Kg]);
+  }, [rides.length, totalMinutes, balanceUnits, walletError, activeReservations, totalDistanceM, co2Kg]);
 
   const rowColors = useMemo(
     () => ({ text: onSurface, muted, divider, cardBg }),

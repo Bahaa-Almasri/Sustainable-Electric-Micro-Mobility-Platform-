@@ -6,6 +6,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EndRideConfirmSheet } from '@/components/end-ride-confirm-sheet';
+import { RideCostText, RideDurationText } from '@/components/ride-live-text';
 import { MotionPressable } from '@/components/wayfinder/motion';
 import { RouteStop } from '@/components/wayfinder/route';
 import { Button, IconButton } from '@/components/wayfinder/ui';
@@ -13,8 +14,9 @@ import { FontFamily, SurfaceStyle, Type } from '@/constants/theme';
 import { useRideDistance } from '@/hooks/use-ride-distance';
 import { useWayfinder } from '@/hooks/use-wayfinder';
 import { distanceMetersBetween } from '@/lib/geo-distance';
+import { haptics } from '@/lib/haptics';
 import { fetchVehicleDetail } from '@/lib/mobility-api';
-import { elapsedSeconds, estimateRideCost, formatClock, formatRideDuration } from '@/lib/ride-time';
+import { formatClock } from '@/lib/ride-time';
 import { estimateRangeKm, getVehicleImageSource, getVehicleVisual, vehicleKindFromDbType } from '@/lib/vehicle-image-map';
 import type { RidePricingCatalog, RideRowWithVehicle, StationRow, VehicleWithState } from '@/types/entities';
 
@@ -72,20 +74,12 @@ export const ActiveRideDetails = memo(function ActiveRideDetails({
 
   useEffect(() => { void loadVehicle(); }, [loadVehicle]);
 
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setTick((t) => t + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
-
   const ridden = useRideDistance(activeRide.ride_id, userLocation);
   const startName = useMemo(() => startStationName(activeRide, stations), [activeRide, stations]);
   const battery = vehicleState?.battery_level;
   const batteryPct = battery == null || Number.isNaN(battery) ? null : Math.round(battery);
   const rangeKm = estimateRangeKm(vehicleType, battery ?? null);
-  const seconds = elapsedSeconds(activeRide.start_time);
   const rate = activeRide.pricing ?? pricingCatalog?.[vehicleKindFromDbType(vehicleType)] ?? null;
-  const costSoFar = estimateRideCost(rate, seconds);
   const vehicleName = activeRide.vehicles?.model?.trim() || visual.title;
 
   return (
@@ -106,9 +100,7 @@ export const ActiveRideDetails = memo(function ActiveRideDetails({
         <View style={styles.controls}>
           <View style={styles.duration}>
             <Text style={[styles.smallLabel, { color: c.muted }]}>DURATION</Text>
-            <Text style={[styles.timer, { color: c.text }]} accessibilityLabel={`Ride duration ${formatRideDuration(seconds)}`} numberOfLines={1}>
-              {formatRideDuration(seconds)}
-            </Text>
+            <RideDurationText startTime={activeRide.start_time} style={[styles.timer, { color: c.text }]} />
           </View>
           <MotionPressable
             accessibilityRole="button"
@@ -116,7 +108,11 @@ export const ActiveRideDetails = memo(function ActiveRideDetails({
             accessibilityHint="Asks you to confirm before the ride ends"
             accessibilityState={{ disabled: ending }}
             disabled={ending}
-            onPress={() => setConfirmVisible(true)}
+            hitSlop={8}
+            onPress={() => {
+              haptics.medium();
+              setConfirmVisible(true);
+            }}
             style={[styles.stop, { backgroundColor: c.inverse }]}>
             {ending ? <ActivityIndicator size="small" color={c.inverseText} /> : <View style={[styles.stopSquare, { backgroundColor: c.accent }]} />}
             <Text style={[styles.stopText, { color: c.inverseText }]}>{ending ? 'Ending…' : 'Stop ride'}</Text>
@@ -126,7 +122,9 @@ export const ActiveRideDetails = memo(function ActiveRideDetails({
           <Text style={[styles.meta, { color: c.muted }]} numberOfLines={1}>
             {batteryPct == null ? 'Battery —' : `${batteryPct}% battery`}{rangeKm == null ? '' : ` · ${rangeKm} km range`}
           </Text>
-          <Text style={[styles.cost, { color: c.text }]}>{costSoFar == null ? '—' : `$${costSoFar.toFixed(2)}`} <Text style={{ color: c.muted }}>so far</Text></Text>
+          <Text style={[styles.cost, { color: c.text }]}>
+            <RideCostText startTime={activeRide.start_time} rate={rate} /> <Text style={{ color: c.muted }}>so far</Text>
+          </Text>
         </View>
       </View>
 
@@ -169,7 +167,7 @@ export const ActiveRideDetails = memo(function ActiveRideDetails({
                 </View>
                 <View style={styles.stat}>
                   <Text style={[Type.secondary, { color: c.muted }]}>So far</Text>
-                  <Text style={[Type.stat, { color: c.text }]}>{costSoFar == null ? '—' : `$${costSoFar.toFixed(2)}`}</Text>
+                  <RideCostText startTime={activeRide.start_time} rate={rate} style={[Type.stat, { color: c.text }]} />
                 </View>
               </View>
               <Button label="Back to map" onPress={() => setDetailsVisible(false)} />

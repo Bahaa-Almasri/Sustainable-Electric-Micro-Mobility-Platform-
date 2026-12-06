@@ -460,6 +460,12 @@ namespace MicroMobility.Data.Migrations
                         .HasColumnName("is_active")
                         .HasDefaultValueSql("true");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind")
+                        .HasDefaultValueSql("'units'::text");
+
                     b.Property<decimal?>("Price")
                         .HasColumnType("numeric")
                         .HasColumnName("price");
@@ -472,10 +478,19 @@ namespace MicroMobility.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("title");
 
+                    b.Property<decimal?>("Units")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("units");
+
                     b.HasKey("Id")
                         .HasName("ride_packages_pkey");
 
-                    b.ToTable("ride_packages", (string)null);
+                    b.ToTable("ride_packages", null, t =>
+                        {
+                            t.HasCheckConstraint("ride_packages_kind_check", "kind IN ('money', 'units')");
+
+                            t.HasCheckConstraint("ride_packages_units_check", "kind <> 'units' OR (units IS NOT NULL AND units > 0)");
+                        });
                 });
 
             modelBuilder.Entity("MicroMobility.Models.Station", b =>
@@ -1025,6 +1040,95 @@ namespace MicroMobility.Data.Migrations
                     b.ToTable("vehicle_pricing", (string)null);
                 });
 
+            modelBuilder.Entity("MicroMobility.Models.Wallet", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<decimal>("BalanceUnits")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("balance_units")
+                        .HasDefaultValueSql("0");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("UserId")
+                        .HasName("wallets_pkey");
+
+                    b.ToTable("wallets", (string)null);
+                });
+
+            modelBuilder.Entity("MicroMobility.Models.WalletTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("transaction_id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<decimal>("AmountUsd")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount_usd");
+
+                    b.Property<decimal>("BalanceAfter")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("balance_after");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("PackageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("package_id");
+
+                    b.Property<Guid?>("RideId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ride_id");
+
+                    b.Property<decimal>("Units")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("units");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("wallet_transactions_pkey");
+
+                    b.HasIndex("PackageId");
+
+                    b.HasIndex("RideId")
+                        .IsUnique()
+                        .HasDatabaseName("wallet_transactions_ride_id_key");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("wallet_transactions_user_created_idx");
+
+                    b.ToTable("wallet_transactions", null, t =>
+                        {
+                            t.HasCheckConstraint("wallet_transactions_kind_check", "kind IN ('top_up', 'ride_charge')");
+                        });
+                });
+
             modelBuilder.Entity("MicroMobility.Models.Payment", b =>
                 {
                     b.HasOne("MicroMobility.Models.Ride", null)
@@ -1224,6 +1328,38 @@ namespace MicroMobility.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("vehicle_issues_vehicle_id_fkey");
+                });
+
+            modelBuilder.Entity("MicroMobility.Models.Wallet", b =>
+                {
+                    b.HasOne("MicroMobility.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("MicroMobility.Models.Wallet", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("wallets_user_id_fkey");
+                });
+
+            modelBuilder.Entity("MicroMobility.Models.WalletTransaction", b =>
+                {
+                    b.HasOne("MicroMobility.Models.RidePackage", null)
+                        .WithMany()
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("wallet_transactions_package_id_fkey");
+
+                    b.HasOne("MicroMobility.Models.Ride", null)
+                        .WithMany()
+                        .HasForeignKey("RideId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("wallet_transactions_ride_id_fkey");
+
+                    b.HasOne("MicroMobility.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("wallet_transactions_user_id_fkey");
                 });
 
             modelBuilder.Entity("MicroMobility.Models.Station", b =>

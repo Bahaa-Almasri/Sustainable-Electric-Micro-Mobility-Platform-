@@ -22,6 +22,7 @@ import { useMapScreen } from '@/hooks/use-map-screen';
 import { useTabBarSpace, useWayfinder } from '@/hooks/use-wayfinder';
 import { distanceMetersBetween } from '@/lib/geo-distance';
 import { createReservation, fetchVehiclesForStation, startRide, type VehicleWithState } from '@/lib/mobility-api';
+import { haptics } from '@/lib/haptics';
 import { toast } from '@/lib/toast';
 import type { StationRow } from '@/types/entities';
 
@@ -147,6 +148,7 @@ export default function MapScreen() {
 
   const onStationPress = useCallback(
     (stationId: string) => {
+      haptics.selection();
       if (rideActive) {
         const s = parkingStations.find((x) => x.station_id === stationId);
         if (s) setParkingInfoStation(s);
@@ -190,6 +192,7 @@ export default function MapScreen() {
       // Close the station sheet now so only one native modal is ever up; iOS can leave an
       // invisible, touch-blocking layer when stacked modals are dismissed together.
       setSelectedStation(null);
+      haptics.success();
       setReserveSuccessVisible(true);
     } finally {
       setReserveBusyVehicleId((current) => (current === vehicleId ? null : current));
@@ -220,14 +223,19 @@ export default function MapScreen() {
     if (!user || !scanVehicleId) return;
     setStartRideBusyVehicleId(scanVehicleId);
     try {
-      const { error } = await startRide({
+      const { error, insufficientBalance } = await startRide({
         userId: user.id,
         vehicleId: scanVehicleId,
         startLat: userLocation?.latitude ?? region.latitude,
         startLng: userLocation?.longitude ?? region.longitude,
       });
       if (error) {
-        toast.error('Cannot start ride', { message: error });
+        toast.error(insufficientBalance ? 'Top up to ride' : 'Cannot start ride', {
+          message: error,
+          action: insufficientBalance
+            ? { label: 'Wallet', onPress: () => { closeScanToRideList(); router.push('/(tabs)/wallet' as Href); } }
+            : undefined,
+        });
         return;
       }
       toast.success('Ride started', { message: 'Have a safe trip.' });

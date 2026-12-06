@@ -6,6 +6,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { FontFamily } from '@/constants/theme';
 import { MotionPressable } from '@/components/wayfinder/motion';
 import { TAB_BAR_HEIGHT, useWayfinder } from '@/hooks/use-wayfinder';
+import { haptics } from '@/lib/haptics';
 
 /** expo-router bundles its own React Navigation, so take the props type from its `Tabs`. */
 export type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -96,12 +97,7 @@ function PillTabBarInner({ state, descriptors, emitter, navigateToTab, insets }:
             testID={options.tabBarButtonTestID}
             onPress={onPress}
             onLongPress={onLongPress}
-            onPressIn={() => {
-              if (Platform.OS !== 'ios') return;
-              void import('expo-haptics').then((Haptics) =>
-                Haptics.selectionAsync()
-              ).catch(() => {});
-            }}
+            onPressIn={haptics.light}
             style={({ pressed }) => [styles.tab, {
               opacity: pressed ? 0.8 : 1,
             }]}>

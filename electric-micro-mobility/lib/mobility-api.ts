@@ -1,9 +1,12 @@
 import { ApiError, apiFetch } from '@/lib/api-client';
+import { formatUnits, setUnitPriceUsd } from '@/lib/units';
 import type {
   PackageRow,
   PaymentMethodRow,
   PaymentRow,
   PurchaseRow,
+  WalletSummary,
+  WalletTransactionRow,
   ReservationRow,
   RidePricingCatalog,
   RidePricingSnapshot,
@@ -249,6 +252,8 @@ export async function fetchRidePackages(): Promise<{
 }
 
 export async function fetchWalletOverview(): Promise<{
+  wallet: WalletSummary | null;
+  transactions: WalletTransactionRow[];
   purchases: PurchaseRow[];
   payment_methods: PaymentMethodRow[];
   recent_payments: PaymentRow[];
@@ -256,11 +261,16 @@ export async function fetchWalletOverview(): Promise<{
 }> {
   try {
     const overview = await apiFetch<{
+      wallet: WalletSummary | null;
+      transactions: WalletTransactionRow[];
       purchases: PurchaseRow[];
       payment_methods: PaymentMethodRow[];
       recent_payments: PaymentRow[];
     }>('/wallet/overview');
+    if (overview.wallet) setUnitPriceUsd(overview.wallet.unit_price_usd);
     return {
+      wallet: overview.wallet ?? null,
+      transactions: overview.transactions ?? [],
       purchases: overview.purchases ?? [],
       payment_methods: overview.payment_methods ?? [],
       recent_payments: overview.recent_payments ?? [],
@@ -268,6 +278,8 @@ export async function fetchWalletOverview(): Promise<{
     };
   } catch (e) {
     return {
+      wallet: null,
+      transactions: [],
       purchases: [],
       payment_methods: [],
       recent_payments: [],
@@ -276,22 +288,27 @@ export async function fetchWalletOverview(): Promise<{
   }
 }
 
-export async function purchaseRidePackage(_userId: string, pkg: PackageRow): Promise<{ error: string | null }> {
+export type PurchaseResult = { units_added: number; balance_units: number };
+
+export async function purchaseRidePackage(
+  _userId: string,
+  pkg: PackageRow
+): Promise<{ error: string | null; data?: PurchaseResult }> {
   try {
-    await apiFetch('/wallet/purchase', {
+    const data = await apiFetch<PurchaseResult>('/wallet/purchase', {
       method: 'POST',
       body: JSON.stringify({ package_id: pkg.package_id }),
     });
-    return { error: null };
+    return { error: null, data };
   } catch (e) {
     return { error: errMessage(e) };
   }
 }
 
-/** Display line for station / active ride (matches backend amounts). */
+/** Display line for station / active ride. Rates are in units. */
 export function formatUnlockRateLine(rate: RidePricingSnapshot | null | undefined): string | null {
   if (!rate || rate.initial_fee == null || rate.price_per_minute == null) return null;
-  return `$${Number(rate.initial_fee).toFixed(2)} unlock + $${Number(rate.price_per_minute).toFixed(2)}/min`;
+  return `${formatUnits(rate.initial_fee)} unlock + ${formatUnits(rate.price_per_minute, { short: true })}/min`;
 }
 
 export async function fetchRidePricingCatalog(): Promise<{
@@ -359,6 +376,7 @@ export type AccountSummary = {
   rides: RideRow[] | null;
   reservations: ReservationRow[] | null;
   wallet: {
+    wallet: WalletSummary | null;
     purchases: PurchaseRow[];
     payment_methods: PaymentMethodRow[];
     recent_payments: PaymentRow[];
@@ -370,6 +388,7 @@ export type AccountSummary = {
 export async function fetchAccountSummary(): Promise<{ data: AccountSummary | null; error: Error | null }> {
   try {
     const res = await apiFetch<AccountSummary>('/users/me/summary');
+    if (res.wallet?.wallet) setUnitPriceUsd(res.wallet.wallet.unit_price_usd);
     return { data: { ...res, errors: res.errors ?? {} }, error: null };
   } catch (e) {
     return { data: null, error: e instanceof Error ? e : new Error(errMessage(e)) };
@@ -422,7 +441,7 @@ export async function startRide(params: {
   vehicleId: string;
   startLat: number;
   startLng: number;
-}): Promise<{ error: string | null; data?: StartRideResult }> {
+}): Promise<{ error: string | null; data?: StartRideResult; insufficientBalance?: boolean }> {
   try {
     const active = await getActiveRideForUser(params.userId);
     if (active.error) return { error: active.error.message };
@@ -439,14 +458,19 @@ export async function startRide(params: {
     });
     return { error: null, data };
   } catch (e) {
-    return { error: errMessage(e) };
+    const insufficientBalance = e instanceof ApiError && e.code === 'InsufficientBalance';
+    return { error: errMessage(e), insufficientBalance };
   }
 }
 
+/** Prices are in units; `amount_usd` and `balance_units` come from the wallet charge. */
 export type EndRideBilling = {
   duration_minutes: number;
   pricing: RidePricingSnapshot;
   total_price: number;
+  units_charged?: number;
+  amount_usd?: number;
+  balance_units?: number;
 };
 
 export async function endRide(
@@ -464,10 +488,10 @@ export async function endRide(
         end_lng: endLng,
       }),
     });
-    const { duration_minutes, pricing, total_price } = res;
+    const { duration_minutes, pricing, total_price, units_charged, amount_usd, balance_units } = res;
     return {
       error: null,
-      data: { duration_minutes, pricing, total_price },
+      data: { duration_minutes, pricing, total_price, units_charged, amount_usd, balance_units },
     };
   } catch (e) {
     return { error: errMessage(e) };

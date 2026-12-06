@@ -7,7 +7,9 @@ export const AUTH_TOKEN_KEY = 'mobility_api_token';
 export class ApiError extends Error {
   constructor(
     public status: number,
-    message: string
+    message: string,
+    /** Machine-readable `code` from the problem body (e.g. InsufficientBalance), when present. */
+    public code: string | null = null
   ) {
     super(message);
     this.name = 'ApiError';
@@ -48,8 +50,10 @@ export async function apiFetch<T = unknown>(path: string, options: FetchOpts = {
   const text = await res.text();
   if (!res.ok) {
     let detail = text;
+    let code: string | null = null;
     try {
-      const j = JSON.parse(text) as { detail?: unknown };
+      const j = JSON.parse(text) as { detail?: unknown; code?: unknown };
+      if (typeof j.code === 'string') code = j.code;
       if (typeof j.detail === 'string') {
         detail = j.detail;
       } else if (Array.isArray(j.detail)) {
@@ -67,7 +71,7 @@ export async function apiFetch<T = unknown>(path: string, options: FetchOpts = {
     } catch {
       /* use text */
     }
-    throw new ApiError(res.status, detail || res.statusText);
+    throw new ApiError(res.status, detail || res.statusText, code);
   }
   if (!text) {
     return undefined as T;

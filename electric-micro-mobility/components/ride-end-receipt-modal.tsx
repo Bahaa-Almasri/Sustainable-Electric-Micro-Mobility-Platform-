@@ -4,6 +4,7 @@ import { Dialog } from '@/components/wayfinder/ui';
 import { FontFamily, Type } from '@/constants/theme';
 import { useWayfinder } from '@/hooks/use-wayfinder';
 import { formatUnlockRateLine, type EndRideBilling } from '@/lib/mobility-api';
+import { formatUnits, formatUnitsWithUsd, formatUsd, unitsToUsd } from '@/lib/units';
 
 type RideEndReceiptModalProps = {
   visible: boolean;
@@ -16,8 +17,10 @@ export function RideEndReceiptModal({ visible, billing, onClose }: RideEndReceip
   const p = billing?.pricing;
   const rateLine = p ? formatUnlockRateLine(p) : null;
   const minutes = billing?.duration_minutes ?? 0;
-  const total = billing?.total_price ?? 0;
+  const total = billing?.units_charged ?? billing?.total_price ?? 0;
   const perMinTotal = p != null ? minutes * p.price_per_minute : 0;
+  const usd = billing?.amount_usd ?? unitsToUsd(total);
+  const balance = billing?.balance_units;
 
   return (
     <Dialog
@@ -30,18 +33,26 @@ export function RideEndReceiptModal({ visible, billing, onClose }: RideEndReceip
         <Row label="Duration" value={`${minutes} min`} />
         {p != null ? (
           <>
-            <Row label="Unlock fee" value={`$${p.initial_fee.toFixed(2)}`} />
+            <Row label="Unlock fee" value={formatUnits(p.initial_fee)} />
             <Row
-              label={`Ride time (${minutes} × $${p.price_per_minute.toFixed(2)}/min)`}
-              value={`$${perMinTotal.toFixed(2)}`}
+              label={`Ride time (${minutes} × ${formatUnits(p.price_per_minute, { short: true })}/min)`}
+              value={formatUnits(perMinTotal)}
             />
           </>
         ) : null}
       </View>
       <View style={styles.total}>
         <Text style={[Type.label, { color: c.muted }]}>TOTAL</Text>
-        <Text style={[styles.totalValue, { color: c.text }]}>${total.toFixed(2)}</Text>
+        <View style={styles.totalRight}>
+          <Text style={[styles.totalValue, { color: c.text }]}>{formatUnits(total)}</Text>
+          <Text style={[Type.secondary, { color: c.muted }]}>{formatUsd(usd)}</Text>
+        </View>
       </View>
+      {balance != null ? (
+        <Text style={[Type.secondary, styles.balance, { color: balance < 0 ? c.accentText : c.muted }]}>
+          Wallet balance: {formatUnitsWithUsd(balance)}
+        </Text>
+      ) : null}
     </Dialog>
   );
 }
@@ -65,4 +76,6 @@ const styles = StyleSheet.create({
   rowValue: { fontFamily: FontFamily.bold, fontSize: 14 },
   total: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 4 },
   totalValue: { fontFamily: FontFamily.display, fontSize: 40, letterSpacing: -1.5 },
+  totalRight: { alignItems: 'flex-end' },
+  balance: { marginTop: 8 },
 });

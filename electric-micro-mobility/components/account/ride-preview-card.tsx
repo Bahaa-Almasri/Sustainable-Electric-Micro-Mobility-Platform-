@@ -5,6 +5,7 @@ import { RouteIcon } from '@/components/wayfinder/icons';
 import { Card } from '@/components/wayfinder/ui';
 import { FontFamily, Type } from '@/constants/theme';
 import { useWayfinder } from '@/hooks/use-wayfinder';
+import { formatUnits } from '@/lib/units';
 import type { RideRow } from '@/types/entities';
 
 function rideDurationMinutes(r: RideRow): number | null {
@@ -50,7 +51,7 @@ export const RidePreviewCard = memo(function RidePreviewCard({ item }: RidePrevi
         </Text>
       </View>
       <Text style={[styles.value, { color: c.text }]} numberOfLines={1}>
-        {item.cost != null ? `$${Number(item.cost).toFixed(2)}` : (item.status ?? '—')}
+        {item.cost != null ? formatUnits(Number(item.cost)) : (item.status ?? '—')}
       </Text>
     </Card>
   );

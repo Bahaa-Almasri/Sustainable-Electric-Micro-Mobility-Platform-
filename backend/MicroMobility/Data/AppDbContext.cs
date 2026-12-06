@@ -24,6 +24,8 @@ public sealed class AppDbContext : DbContext
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<RidePackage> RidePackages => Set<RidePackage>();
     public DbSet<UserPackagePurchase> UserPackagePurchases => Set<UserPackagePurchase>();
+    public DbSet<Wallet> Wallets => Set<Wallet>();
+    public DbSet<WalletTransaction> WalletTransactions => Set<WalletTransaction>();
     public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
@@ -198,12 +200,49 @@ public sealed class AppDbContext : DbContext
 
         modelBuilder.Entity<RidePackage>(entity =>
         {
-            entity.ToTable("ride_packages");
+            entity.ToTable("ride_packages", t =>
+            {
+                t.HasCheckConstraint("ride_packages_kind_check", "kind IN ('money', 'units')");
+                t.HasCheckConstraint("ride_packages_units_check",
+                    "kind <> 'units' OR (units IS NOT NULL AND units > 0)");
+            });
             entity.HasKey(x => x.Id).HasName("ride_packages_pkey");
             entity.Property(x => x.Id).HasColumnName("package_id").HasDefaultValueSql("gen_random_uuid()");
             entity.Property(x => x.Price).HasColumnType("numeric");
             entity.Property(x => x.Currency).HasDefaultValueSql("'USD'::text").ValueGeneratedNever();
             entity.Property(x => x.IsActive).HasDefaultValueSql("true").ValueGeneratedNever();
+            entity.Property(x => x.Kind).HasDefaultValueSql("'units'::text").ValueGeneratedNever();
+            entity.Property(x => x.Units).HasColumnType("numeric(12,2)");
+        });
+
+        modelBuilder.Entity<Wallet>(entity =>
+        {
+            entity.ToTable("wallets");
+            entity.HasKey(x => x.UserId).HasName("wallets_pkey");
+            entity.Property(x => x.BalanceUnits).HasColumnType("numeric(12,2)").HasDefaultValueSql("0");
+            entity.Property(x => x.UpdatedAt).HasColumnType("timestamp with time zone").HasDefaultValueSql("now()");
+            entity.HasOne<User>().WithOne().HasForeignKey<Wallet>(x => x.UserId)
+                .HasConstraintName("wallets_user_id_fkey").OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<WalletTransaction>(entity =>
+        {
+            entity.ToTable("wallet_transactions", t =>
+                t.HasCheckConstraint("wallet_transactions_kind_check", "kind IN ('top_up', 'ride_charge')"));
+            entity.HasKey(x => x.Id).HasName("wallet_transactions_pkey");
+            entity.Property(x => x.Id).HasColumnName("transaction_id").HasDefaultValueSql("gen_random_uuid()");
+            entity.Property(x => x.Units).HasColumnType("numeric(12,2)");
+            entity.Property(x => x.AmountUsd).HasColumnType("numeric(12,2)");
+            entity.Property(x => x.BalanceAfter).HasColumnType("numeric(12,2)");
+            entity.Property(x => x.CreatedAt).HasColumnType("timestamp with time zone").HasDefaultValueSql("now()");
+            entity.HasIndex(x => new { x.UserId, x.CreatedAt }).HasDatabaseName("wallet_transactions_user_created_idx");
+            entity.HasIndex(x => x.RideId).IsUnique().HasDatabaseName("wallet_transactions_ride_id_key");
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId)
+                .HasConstraintName("wallet_transactions_user_id_fkey").OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Ride>().WithMany().HasForeignKey(x => x.RideId)
+                .HasConstraintName("wallet_transactions_ride_id_fkey").OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<RidePackage>().WithMany().HasForeignKey(x => x.PackageId)
+                .HasConstraintName("wallet_transactions_package_id_fkey").OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<UserPackagePurchase>(entity =>

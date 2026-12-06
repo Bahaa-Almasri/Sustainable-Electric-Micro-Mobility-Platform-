@@ -147,8 +147,11 @@ public abstract class IntegrationTestBase : IAsyncLifetime
     protected Task WithDbAsync(Func<AppDbContext, Task> action) =>
         WithDbAsync(async db => { await action(db); return true; });
 
-    /// <summary>Seeds a user and returns a client signed in as them (a real token from the app's issuer).</summary>
-    protected async Task<(User User, HttpClient Client)> SignedInUserAsync(string? email = null)
+    /// <summary>
+    /// Seeds a user and returns a client signed in as them (a real token from the app's issuer).
+    /// The wallet starts with <paramref name="walletUnits"/> so rides can start; pass 0 for an empty one.
+    /// </summary>
+    protected async Task<(User User, HttpClient Client)> SignedInUserAsync(string? email = null, decimal walletUnits = 100m)
     {
         var user = new User
         {
@@ -157,7 +160,12 @@ public abstract class IntegrationTestBase : IAsyncLifetime
             PhoneNumber = "+15555550100",
             Status = "active"
         };
-        await WithDbAsync(async db => { db.Users.Add(user); await db.SaveChangesAsync(); });
+        await WithDbAsync(async db =>
+        {
+            db.Users.Add(user);
+            if (walletUnits != 0) db.Wallets.Add(new Wallet { UserId = user.Id, BalanceUnits = walletUnits, UpdatedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        });
 
         var token = Factory.Services.GetRequiredService<ITokenService>().Issue(user.Id, user.Email);
         var client = Factory.CreateClient();
